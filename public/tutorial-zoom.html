@@ -60,40 +60,42 @@
       de Zoom de la congregación.</p>
     </li>
     <li>
-      <h2>Empezá una app nueva</h2>
-      <p>Arriba a la derecha, abrí el menú <span class="ui">Develop</span> y elegí <span class="ui">Build App</span>.</p>
-      <p class="nota">En algunas versiones de la página es el enlace <span class="ui">Developers</span> (abajo a la izquierda)
-      y después el botón <span class="ui">+</span> → <span class="ui">Build an app</span>.</p>
+      <h2>Entrá a la sección para desarrolladores</h2>
+      <p>En el menú de la izquierda, al final, tocá <span class="ui">Developers</span> ("Build on Zoom's platform").
+      Se abre en otra pestaña, en <span class="ui">Created apps</span>.</p>
+      <p class="nota">Si arriba a la derecha tenés desactivado <span class="ui">Try new experience</span>, en cambio hay un
+      menú <span class="ui">Develop</span> arriba a la derecha: ahí elegí <span class="ui">Build App</span> y seguí en el paso 4.</p>
     </li>
     <li>
-      <h2>Elegí el tipo de app</h2>
-      <p>Elegí <span class="ui">General App</span> y tocá <span class="ui">Create</span>.</p>
+      <h2>Creá una app nueva</h2>
+      <p>Arriba a la izquierda, al lado de <span class="ui">Developer</span>, tocá el botón azul redondo <span class="ui">+</span>.</p>
     </li>
     <li>
-      <h2>Ponele un nombre (opcional) y elegí cómo se maneja</h2>
-      <p>Arriba aparece un nombre automático. Si querés, cambialo con el lápiz ✏️ (por ejemplo, "Zoom Orador").</p>
-      <p>En <span class="ui">Select how the app is managed</span> elegí <span class="ui">User-managed</span>.</p>
+      <h2>Elegí "General app"</h2>
+      <p>En la ventana <span class="ui">What kind of app are you creating</span>, marcá <span class="ui">General app</span>
+      y tocá <span class="ui">Create</span>.</p>
     </li>
     <li>
-      <h2>Si te pide una dirección de redirección</h2>
-      <p>Más abajo, en <span class="ui">OAuth Information</span>, Zoom puede pedir <span class="ui">OAuth Redirect URL</span>
-      y <span class="ui">OAuth Allow Lists</span>. Zoom Orador no los usa, pero si no te deja seguir sin completarlos, pegá en
-      los dos esta dirección:</p>
-      <div class="copiar"><code id="url">https://jorgele.github.io/zoom-orador/</code><button type="button" data-copiar="url">Copiar</button></div>
+      <h2>Revisá los datos básicos</h2>
+      <p>Se abre la app en <span class="ui">Basic information</span>, con un nombre automático ("General app" y un número). Si querés, cambialo con el lápiz ✏️ (por ejemplo, "Zoom Orador").</p>
+      <p>Dejá marcado <span class="ui">User-managed</span> y, arriba, la pestaña <span class="ui">Development</span>.</p>
     </li>
     <li>
       <h2>Activá el Meeting SDK</h2>
-      <p>En el menú de la izquierda, entrá a <span class="ui">Features</span> y después a la pestaña
-      <span class="ui">Embed</span>. Activá el interruptor <span class="ui">Meeting SDK</span>.</p>
-      <p class="nota">Es lo único que necesita Zoom Orador: no hace falta agregar <span class="ui">Scopes</span> ni publicar la app.</p>
+      <p>En el menú de la izquierda, dentro de <span class="ui">Features</span>, tocá <span class="ui">Embed</span>.
+      Activá el interruptor de <span class="ui">Meeting SDK</span> (el primero; <span class="ui">Contact center SDK</span>
+      no hace falta).</p>
+      <p class="nota">Es lo único que necesita Zoom Orador: no hace falta tocar <span class="ui">Scopes</span>,
+      <span class="ui">Local test</span> ni publicar la app.</p>
     </li>
     <li>
       <h2>Copiá las credenciales</h2>
-      <p>Volvé a <span class="ui">Basic Information</span> (menú de la izquierda). En el recuadro
-      <span class="ui">App Credentials</span> están el <span class="ui">Client ID</span> y el <span class="ui">Client Secret</span>
-      (el secret se ve tocando el ojo 👁 o el botón de copiar).</p>
-      <p>Si hay dos juegos (<span class="ui">Development</span> y <span class="ui">Production</span>), usá los de
-      <b>Development</b>: alcanzan para entrar a las reuniones de esta misma cuenta.</p>
+      <p>Volvé a <span class="ui">Basic information</span>. En <span class="ui">App credentials</span> dejá elegida la opción
+      <span class="ui">Client secret</span> (no <span class="ui">Public key</span>).</p>
+      <p>Debajo están los dos datos, cada uno con su botón <span class="ui">Copy</span>:
+      <span class="ui">Client ID</span> y <span class="ui">Client secret</span>. No toques <span class="ui">Regenerate</span>:
+      cambia el secret y el que ya hayas guardado deja de servir.</p>
+      <p class="nota">Las credenciales de <b>Development</b> alcanzan para entrar a las reuniones de esta misma cuenta.</p>
     </li>
     <li>
       <h2>Pegalas en Zoom Orador</h2>
