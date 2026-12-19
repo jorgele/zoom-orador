@@ -116,6 +116,30 @@
   #notasVersion { white-space: pre-wrap; font-size: .85rem; max-height: 10rem; overflow: auto; margin: .4rem 0 0; }
   .pie { margin-top: 1.5rem; text-align: center; color: var(--texto2); font-size: .82rem; }
   .error { color: #c62828; font-size: .9rem; margin-top: .5rem; }
+
+  /* Ayuda: botón (i) junto a cada sección; al tocarlo se abre una burbuja con la explicación */
+  .info { display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; padding: 0; margin: 0 0 0 .35rem;
+          border-radius: 50%; border: 1px solid #9fb3cc; background: #f0f5fb; color: #0b62c4; font: italic 700 .78rem Georgia, serif;
+          vertical-align: middle; cursor: pointer; line-height: 1; }
+  .info::before { content: "i"; } /* la letra va por CSS: así no se suma al título para los lectores de pantalla */
+  .info:hover, .info[aria-expanded="true"] { background: #0b62c4; color: #fff; border-color: #0b62c4; }
+  #burbuja { position: fixed; z-index: 60; max-width: 20rem; background: #1d232b; color: #f3f5f8; font-size: .88rem; line-height: 1.45;
+             padding: .7rem .85rem; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+  #burbuja::before { content: ""; position: absolute; left: var(--flecha, 1rem); width: 10px; height: 10px; background: #1d232b; transform: rotate(45deg); }
+  #burbuja.abajo::before { top: -5px; }
+  #burbuja.arriba::before { bottom: -5px; }
+  .barra .ayudaBoton { font-size: .85rem; padding: .3rem .7rem; }
+
+  /* Recorrido de la primera vez: oscurece todo menos la parte que se explica */
+  #recorrido { position: fixed; inset: 0; z-index: 70; }
+  #recorrido .foco { position: fixed; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(15,20,28,.62); transition: all .25s ease; pointer-events: none; }
+  #recorrido .foco.sin { width: 0 !important; height: 0 !important; left: 50% !important; top: 40% !important; }
+  #recorrido .paso { position: fixed; width: min(24rem, calc(100vw - 2rem)); background: #fff; border-radius: 14px; padding: 1rem 1.1rem .9rem;
+                     box-shadow: 0 16px 40px rgba(0,0,0,.3); }
+  #recorrido .paso h3 { margin: 0 0 .4rem; font-size: 1.05rem; }
+  #recorrido .paso p { margin: 0 0 .5rem; color: #3a434e; font-size: .93rem; line-height: 1.5; }
+  #recorrido .pie { display: flex; align-items: center; gap: .4rem; margin-top: .7rem; text-align: left; }
+  #recorrido .cuenta { margin-right: auto; color: var(--texto2); font-size: .82rem; }
 </style>
 </head>
 <body>
@@ -123,6 +147,7 @@
 
 <div class="barra">
   <h1>Zoom → Orador</h1>
+  <button type="button" class="ayudaBoton" id="verRecorrido" title="Recorrido por el panel">❓ Ayuda</button>
   <span id="estado">Cargando…</span>
   <span id="enReunionCtrl" hidden><button type="button" id="salir">Salir de la reunión</button></span>
 </div>
@@ -143,7 +168,7 @@
 
 <!-- Cuentas de Zoom: una por congregación (cada una con su app de Zoom) -->
 <div id="panelCuentas" class="tarjeta" hidden>
-  <h2>Cuentas de Zoom</h2>
+  <h2>Cuentas de Zoom<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Cada congregación que usa esta PC tiene su propia cuenta de Zoom, con su app y sus credenciales (Client ID y Client Secret). Se cargan una sola vez. Cada cuenta recuerda su última reunión y los tamaños de letra que usó."></button></h2>
   <p class="ayuda" id="ayudaInicial" hidden>Agregá la cuenta de Zoom de cada congregación que use esta PC.
   Después, al conectar, elegís cuál usar. Si todavía no tenés los datos de Zoom, tocá
   <a href="#" class="tutorialZoom">cómo crear las credenciales</a>.</p>
@@ -168,10 +193,10 @@
 
 <!-- Conectar a la reunión (se oculta mientras hay una reunión en curso) -->
 <form id="formReunion" class="tarjeta" hidden>
-  <label>Congregación <select id="cuenta" required></select></label>
+  <label>Congregación<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="La cuenta de Zoom que abre la reunión. Al elegirla se completan solos el número y el código de su última reunión."></button> <select id="cuenta" required></select></label>
   <label>Número de reunión <input id="reunion" required placeholder="123 4567 8901"></label>
   <label>Código de acceso <input id="clave" placeholder="(si tiene)"></label>
-  <label>Nombre en la reunión <input id="nombre" value="Panel orador" required></label>
+  <label>Nombre en la reunión<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Así aparece Zoom Orador en la lista de participantes. Si la reunión tiene sala de espera, el anfitrión tiene que admitirlo con este nombre. No usa cámara ni micrófono."></button> <input id="nombre" value="Panel orador" required></label>
   <button type="submit" class="boton-principal">Conectar</button>
   <button type="button" class="enlace" id="cambiarCred">Cuentas de Zoom (agregar, modificar o borrar)</button>
 </form>
@@ -180,7 +205,7 @@
 <div id="controles" hidden>
   <div class="principal">
     <div class="tarjeta">
-      <h2>Cronómetro</h2>
+      <h2>Cronómetro<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Lo ven el orador y los asistentes. Cronómetro: cuenta hacia adelante. Regresiva: cuenta los minutos que elijas. Hora de fin: cuenta hasta una hora del reloj. Si se pasa del tiempo, el orador lo ve en rojo con el exceso (+mm:ss)."></button></h2>
       <div class="modos">
         <label><input type="radio" name="modo" value="asc" checked> Cronómetro</label>
         <label><input type="radio" name="modo" value="reg"> Regresiva</label>
@@ -198,7 +223,7 @@
     </div>
 
     <form class="tarjeta" id="formMensaje">
-      <h2>Mensaje al orador</h2>
+      <h2>Mensaje al orador<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Un texto corto (hasta 128 letras) que el orador ve abajo de la lista. Al enviarlo aparece en grande 10 segundos. “Destacar de nuevo” lo vuelve a mostrar en grande; “Llamar la atención” hace destellar en rojo la pantalla del orador."></button></h2>
       <input id="textoMensaje" maxlength="128" autocomplete="off" placeholder="Ej.: Quedan 5 minutos">
       <div class="contador"><span id="cuenta">0</span>/128</div>
       <div class="fila llena"><button type="submit" class="boton-principal">Enviar (se destaca 10 s)</button></div>
@@ -212,7 +237,7 @@
   </div>
 
   <details class="seccion">
-    <summary>Ajustes de la pantalla del orador</summary>
+    <summary>Ajustes de la pantalla del orador<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Tamaño de la letra de la lista y del cronómetro en las pantallas del orador. Se guardan para la cuenta de Zoom en uso. El orador también puede cambiar la letra desde su pantalla."></button></summary>
     <div class="ajuste"><span>Letra de la lista y del mensaje</span>
       <span class="grupo"><button type="button" id="escMenos">A−</button><button type="button" id="escNormal" title="Volver a 100%"><span id="escValor">100%</span></button><button type="button" id="escMas">A+</button></span></div>
     <div class="ajuste"><span>Tamaño del cronómetro</span>
@@ -222,7 +247,7 @@
 
 <!-- Dispositivos: se pliega solo cuando hay una pantalla del orador conectada -->
 <details class="seccion" id="orador" open hidden>
-  <summary><span id="resumenOrador">Oradores: 0 · Asistentes: 0</span> <button type="button" class="botonQR" id="abrirQR" title="Mostrar un código QR para conectar un dispositivo">📱 Conectar con QR</button></summary>
+  <summary><span id="resumenOrador">Oradores: 0 · Asistentes: 0</span><button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Las tablets y teléfonos conectados. Orador: solo ve la lista, el cronómetro y los mensajes. Asistente: además maneja el cronómetro y los mensajes, sin acceso a Zoom. Para sumar uno, tocá “Conectar con QR”, escanealo con ese dispositivo (en el mismo Wi-Fi) y aprobalo acá. Se aprueba una sola vez."></button> <button type="button" class="botonQR" id="abrirQR" title="Mostrar un código QR para conectar un dispositivo">📱 Conectar con QR</button></summary>
   <ul id="aprobados" class="dispositivos"></ul>
   <details class="detalle">
     <summary>Conectar un dispositivo nuevo</summary>
@@ -660,6 +685,115 @@ $('formReunion').onsubmit = e => {
     clave: $('clave').value.trim(), nombre: $('nombre').value.trim() || 'Panel orador' });
   estado('Conectando a la reunión…');
 };
+</script>
+<script>
+// ==================================================================
+// Ayuda: burbujas de los botones (i) y recorrido de la primera vez
+// ==================================================================
+(() => {
+  const burbuja = document.createElement('div');
+  burbuja.id = 'burbuja'; burbuja.hidden = true; burbuja.setAttribute('role', 'tooltip');
+  document.body.append(burbuja);
+  let abierto = null;
+  const cerrar = () => { if (abierto) abierto.setAttribute('aria-expanded', 'false'); abierto = null; burbuja.hidden = true; };
+  function abrir(boton) {
+    cerrar();
+    abierto = boton; boton.setAttribute('aria-expanded', 'true');
+    burbuja.textContent = boton.dataset.ayuda; // texto: nada se interpreta como HTML
+    burbuja.hidden = false;
+    const r = boton.getBoundingClientRect(), b = burbuja.getBoundingClientRect();
+    const izq = Math.max(8, Math.min(r.left + r.width / 2 - 18, innerWidth - b.width - 8));
+    const abajo = r.bottom + 10 + b.height < innerHeight;
+    burbuja.className = abajo ? 'abajo' : 'arriba';
+    burbuja.style.left = izq + 'px';
+    burbuja.style.top = (abajo ? r.bottom + 10 : r.top - 10 - b.height) + 'px';
+    burbuja.style.setProperty('--flecha', (r.left + r.width / 2 - izq - 5) + 'px');
+  }
+  // Los (i) están dentro de títulos, etiquetas y resúmenes plegables: el toque no debe abrir/cerrar nada más
+  document.addEventListener('click', e => {
+    const b = e.target.closest('.info');
+    if (b) { e.preventDefault(); e.stopPropagation(); return abierto === b ? cerrar() : abrir(b); }
+    if (!burbuja.contains(e.target)) cerrar();
+  }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrar(); });
+  addEventListener('scroll', cerrar, true);
+  addEventListener('resize', cerrar);
+
+  // ---- Recorrido: se muestra solo la primera vez (y con el botón "Ayuda") ----
+  // Cada paso señala una parte del panel; si esa parte no está a la vista todavía, se explica en el centro.
+  const PASOS = [
+    { t: 'Bienvenido a Zoom Orador', p: ['Esta PC entra a la reunión de Zoom como un participante más ("Panel orador") y reparte la lista de participantes, el cronómetro y los mensajes a las tablets y teléfonos del lugar.', 'Te muestro en un minuto cada parte del panel. Lo podés repetir cuando quieras con el botón ❓ Ayuda.'] },
+    { sel: '#estado', t: 'Estado de la conexión', p: ['Acá ves siempre si Zoom Orador está conectado a la reunión, esperando que lo admitan o desconectado.'] },
+    { sel: '#panelCuentas', t: 'Cuentas de Zoom', p: ['Lo primero: cargar la cuenta de Zoom de tu congregación, con su nombre, Client ID y Client Secret.', 'Si no los tenés, el botón 📖 abre un paso a paso para crearlos en Zoom.'] },
+    { sel: '#formReunion', t: 'Conectar la reunión', p: ['Elegí la congregación, poné el número y el código de la reunión y tocá Conectar.', 'Si hay sala de espera, admití a "Panel orador" desde Zoom.'], o: 'Con la cuenta cargada, acá vas a conectar la reunión: elegís la congregación, ponés el número y el código de la reunión y tocás Conectar.' },
+    { sel: '#controles .principal .tarjeta', t: 'Cronómetro', p: ['Se maneja desde acá o desde un asistente. El orador lo ve grande, y en rojo si se pasa del tiempo.'], o: 'Cuando haya una cuenta cargada, acá vas a tener el cronómetro para el orador: hacia adelante, regresivo o hasta una hora.' },
+    { sel: '#formMensaje', t: 'Mensajes al orador', p: ['Escribí un mensaje corto y aparece en la pantalla del orador, destacado 10 segundos. "Llamar la atención" hace destellar su pantalla en rojo.'], o: 'También vas a poder mandarle mensajes cortos al orador y llamarle la atención con un destello.' },
+    { sel: '#orador', t: 'Tablets y teléfonos', p: ['Con "Conectar con QR" sumás un dispositivo: lo escanea con la cámara (en el mismo Wi-Fi), le ponés un nombre y lo aprobás como orador o asistente.', 'Acá ves cuáles están conectados y podés cambiarles el nombre, el rol o quitarlos.'] },
+    { t: 'Siempre encendido', p: ['Si cerrás esta ventana, Zoom Orador sigue funcionando y las pantallas no se cortan. Su ícono queda junto al reloj de Windows: tocalo para volver al panel, o clic derecho → Salir para cerrarlo.', 'Y en cada sección, el botón ⓘ explica para qué sirve.'] },
+  ];
+  const visible = el => el && !el.hidden && el.offsetParent !== null && el.getBoundingClientRect().height > 0;
+  let capa = null, indice = 0, pasos = [];
+
+  function mostrarPaso() {
+    const paso = pasos[indice];
+    const objetivo = paso.sel && document.querySelector(paso.sel);
+    const ver = visible(objetivo);
+    if (ver) objetivo.scrollIntoView({ block: 'center' });
+    const foco = capa.querySelector('.foco'), caja = capa.querySelector('.paso');
+    caja.querySelector('h3').textContent = paso.t;
+    caja.querySelector('.textos').replaceChildren(...(ver || !paso.o ? paso.p : [paso.o]).map(t => Object.assign(document.createElement('p'), { textContent: t })));
+    caja.querySelector('.cuenta').textContent = (indice + 1) + ' de ' + pasos.length;
+    caja.querySelector('.anterior').hidden = indice === 0;
+    caja.querySelector('.siguiente').textContent = indice === pasos.length - 1 ? 'Terminar' : 'Siguiente →';
+    foco.classList.toggle('sin', !ver);
+    if (ver) {
+      const r = objetivo.getBoundingClientRect(), m = 6;
+      Object.assign(foco.style, { left: r.left - m + 'px', top: r.top - m + 'px', width: r.width + 2 * m + 'px', height: Math.min(r.height, innerHeight - 40) + 2 * m + 'px' });
+      const h = caja.offsetHeight, w = caja.offsetWidth;
+      const abajo = r.bottom + m + 12 + h < innerHeight, arriba = r.top - m - 12 - h > 0;
+      caja.style.left = Math.max(12, Math.min(r.left, innerWidth - w - 12)) + 'px';
+      caja.style.top = (abajo ? r.bottom + m + 12 : arriba ? r.top - m - 12 - h : Math.max(12, innerHeight - h - 12)) + 'px';
+    } else {
+      caja.style.left = (innerWidth - caja.offsetWidth) / 2 + 'px';
+      caja.style.top = Math.max(12, (innerHeight - caja.offsetHeight) / 2) + 'px';
+    }
+    caja.querySelector('.siguiente').focus();
+  }
+  function terminar() {
+    if (!capa) return;
+    capa.remove(); capa = null;
+    try { localStorage.setItem('zo_recorrido', '1'); } catch (e) { /* sin almacenamiento */ }
+    removeEventListener('resize', mostrarPaso);
+  }
+  function empezar() {
+    cerrar(); terminar();
+    // Los pasos que explican algo que todavía no existe se muestran igual (con su texto alternativo),
+    // salvo los que no tienen alternativa y no están a la vista
+    pasos = PASOS.filter(p => !p.sel || p.o || visible(document.querySelector(p.sel)));
+    indice = 0;
+    capa = document.createElement('div');
+    capa.id = 'recorrido'; capa.setAttribute('role', 'dialog'); capa.setAttribute('aria-modal', 'true'); capa.setAttribute('aria-label', 'Recorrido por el panel');
+    capa.innerHTML = '<div class="foco"></div><div class="paso"><h3></h3><div class="textos"></div><div class="pie">' +
+      '<span class="cuenta"></span><button type="button" class="salir enlace">Salir</button>' +
+      '<button type="button" class="anterior">← Anterior</button><button type="button" class="siguiente boton-principal">Siguiente →</button></div></div>';
+    capa.querySelector('.salir').onclick = terminar;
+    capa.querySelector('.anterior').onclick = () => { if (indice > 0) { indice--; mostrarPaso(); } };
+    capa.querySelector('.siguiente').onclick = () => { if (indice < pasos.length - 1) { indice++; mostrarPaso(); } else terminar(); };
+    capa.addEventListener('keydown', e => {
+      if (e.key === 'Escape') terminar();
+      if (e.key === 'ArrowRight') capa.querySelector('.siguiente').click();
+      if (e.key === 'ArrowLeft') capa.querySelector('.anterior').click();
+    });
+    document.body.append(capa);
+    addEventListener('resize', mostrarPaso);
+    mostrarPaso();
+  }
+  document.getElementById('verRecorrido').onclick = empezar;
+  // Primera vez: cuando el panel ya mostró sus secciones
+  let visto = false;
+  try { visto = localStorage.getItem('zo_recorrido') === '1'; } catch (e) { /* sin almacenamiento */ }
+  if (!visto) setTimeout(() => { if (!capa && !document.querySelector('#pendientes .pendiente')) empezar(); }, 1500);
+})();
 </script>
 </body>
 </html>

@@ -78,6 +78,10 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
 - 1.3.1: `public/tutorial-zoom.html` (`/tutorial-zoom`, solo local): paso a paso para crear la app de Zoom;
   el panel lo abre con window.open en otra ventana (botón "¿Cómo consigo estos datos?"). Toda página nueva
   va también en `PAGINAS` de build.mjs y en la precarga de server.js.
+- 1.4.0 (ayuda en puente.html, script aparte al final): botones `.info` con `data-ayuda` (texto plano; la
+  "i" va por CSS para no ensuciar el nombre accesible) abren `#burbuja`; recorrido `#recorrido` con pasos
+  `{sel, t, p, o}` (`o` = texto si la sección no está a la vista; sin `o` y oculta → se saltea). Sale solo la
+  primera vez (localStorage `zo_recorrido` del perfil del panel) y con "❓ Ayuda".
 - Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`, `ZO_CONSOLA=1`, `SIN_BANDEJA=1`.
 
 ## Cómo probar (lecciones aprendidas)
