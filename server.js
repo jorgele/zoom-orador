@@ -57,7 +57,7 @@ function recurso(nombre) {
   return enMemoria.get(nombre);
 }
 // Cargar todas al arrancar (antes de que alguien actualice los archivos)
-for (const n of ['dispositivo.html', 'puente.html', 'certificado.html', 'motor.html']) { try { recurso(n); } catch { /* falta */ } }
+for (const n of ['dispositivo.html', 'puente.html', 'certificado.html', 'motor.html', 'tutorial-zoom.html']) { try { recurso(n); } catch { /* falta */ } }
 
 // ¿Hay una versión más nueva del programa en el disco? (el puente avisa que hay que reiniciar)
 // Se compara con la fecha que tenían los archivos al arrancar, no con la hora actual: los archivos
@@ -270,6 +270,7 @@ async function atenderLocal(req, res) {
 
   if (url.pathname === '/puente') return responder(res, 200, 'text/html; charset=utf-8', recurso('puente.html'));
   if (url.pathname === '/motor') return responder(res, 200, 'text/html; charset=utf-8', recurso('motor.html'));
+  if (url.pathname === '/tutorial-zoom') return responder(res, 200, 'text/html; charset=utf-8', recurso('tutorial-zoom.html'));
   // Ícono de la ventana del panel
   if (url.pathname === '/icono.png') {
     if (!iconoPng) return responder(res, 404, 'text/plain', 'Sin ícono');

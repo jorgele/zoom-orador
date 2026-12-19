@@ -26,7 +26,7 @@ await esbuild.build({
 });
 
 // 2. Páginas
-const PAGINAS = ['dispositivo.html', 'puente.html', 'certificado.html', 'motor.html'];
+const PAGINAS = ['dispositivo.html', 'puente.html', 'certificado.html', 'motor.html', 'tutorial-zoom.html'];
 for (const f of fs.readdirSync(`${DESTINO}/public`)) if (!PAGINAS.includes(f)) fs.rmSync(`${DESTINO}/public/${f}`); // páginas viejas
 for (const f of PAGINAS) fs.copyFileSync(`public/${f}`, `${DESTINO}/public/${f}`);
 

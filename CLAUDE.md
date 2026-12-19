@@ -75,6 +75,9 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
   Accesos directos: node.exe app.cjs minimizado (marca `|2` en accesos.txt).
 - Ajustes por cuenta (`cuenta.ajustes`: escala, escalaCrono, modo, minutos, hora): se guardan
   (1 s de espera) en la cuenta en uso o la última; se aplican al conectar (crono solo si está en cero).
+- 1.3.1: `public/tutorial-zoom.html` (`/tutorial-zoom`, solo local): paso a paso para crear la app de Zoom;
+  el panel lo abre con window.open en otra ventana (botón "¿Cómo consigo estos datos?"). Toda página nueva
+  va también en `PAGINAS` de build.mjs y en la precarga de server.js.
 - Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`, `ZO_CONSOLA=1`, `SIN_BANDEJA=1`.
 
 ## Cómo probar (lecciones aprendidas)

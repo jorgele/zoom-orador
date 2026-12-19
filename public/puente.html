@@ -145,12 +145,14 @@
 <div id="panelCuentas" class="tarjeta" hidden>
   <h2>Cuentas de Zoom</h2>
   <p class="ayuda" id="ayudaInicial" hidden>Agregá la cuenta de Zoom de cada congregación que use esta PC.
-  Después, al conectar, elegís cuál usar.</p>
+  Después, al conectar, elegís cuál usar. Si todavía no tenés los datos de Zoom, tocá
+  <a href="#" class="tutorialZoom">cómo crear las credenciales</a>.</p>
   <ul id="listaCuentas" class="dispositivos"></ul>
   <form id="formConfig">
     <h3 id="tituloCuenta">Agregar una cuenta</h3>
     <p class="ayuda">Copiá los datos de <b>App Credentials</b> de la app "General App" con Meeting SDK en
     marketplace.zoom.us (de la misma cuenta de Zoom que abre las reuniones de esa congregación).</p>
+    <p><button type="button" class="tutorialZoom">📖 ¿Cómo consigo estos datos? (paso a paso)</button></p>
     <label>Nombre (congregación) <input id="nombreCuenta" maxlength="60" required autocomplete="off" placeholder="Ej.: Congregación Norte"></label>
     <label>Client ID <input id="sdkKey" autocomplete="off"></label>
     <label>Client Secret <input id="sdkSecret" type="password" autocomplete="off"></label>
@@ -350,6 +352,13 @@ async function borrarCuenta(c) {
 }
 $('cancelarCuenta').onclick = limpiarFormCuenta;
 $('cerrarCuentas').onclick = cerrarCuentas;
+
+// ---- Tutorial para crear las credenciales de Zoom: en una ventana aparte, al lado del panel ----
+document.querySelectorAll('.tutorialZoom').forEach(b => b.onclick = e => {
+  e.preventDefault();
+  const v = window.open('/tutorial-zoom', 'tutorialZoom', 'width=820,height=900');
+  if (v) v.focus(); else location.href = '/tutorial-zoom';
+});
 
 // ---- Código QR para conectar dispositivos ----
 let direccionesQR = [];

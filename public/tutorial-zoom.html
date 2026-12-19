@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zoom Orador · Cómo crear las credenciales de Zoom</title>
+<link rel="icon" href="/icono.png">
+<style>
+  :root { --azul: #0b62c4; --texto: #1d232b; --texto2: #5b6470; --borde: #e1e5ea; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; color: var(--texto); background: #f4f6f9; line-height: 1.55; }
+  main { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1.2rem 3rem; }
+  h1 { font-size: 1.6rem; margin: 0 0 .3rem; }
+  .bajada { color: var(--texto2); margin: 0 0 1.4rem; }
+  .ir { display: inline-block; background: #2d8cff; color: #fff; text-decoration: none; font-weight: 600;
+        padding: .7rem 1.2rem; border-radius: 10px; margin: .2rem 0 1.4rem; }
+  .ir:hover { filter: brightness(1.08); }
+  .antes { background: #fff8db; border: 1px solid #f0d77a; border-radius: 12px; padding: .9rem 1.1rem; margin-bottom: 1.4rem; }
+  .antes p { margin: .3rem 0; }
+  ol.pasos { list-style: none; counter-reset: paso; padding: 0; margin: 0; }
+  ol.pasos > li { counter-increment: paso; background: #fff; border: 1px solid var(--borde); border-radius: 14px;
+                  padding: 1rem 1.2rem 1rem 3.6rem; margin-bottom: .8rem; position: relative; }
+  ol.pasos > li::before { content: counter(paso); position: absolute; left: 1rem; top: 1rem; width: 1.8rem; height: 1.8rem;
+                          border-radius: 50%; background: var(--azul); color: #fff; font-weight: 700; display: grid; place-items: center; }
+  ol.pasos h2 { font-size: 1.05rem; margin: .1rem 0 .4rem; }
+  ol.pasos p { margin: .35rem 0; }
+  .ui { font-weight: 600; background: #eef2f7; border: 1px solid #d5dbe3; border-radius: 5px; padding: 0 .35rem; white-space: nowrap; }
+  .nota { color: var(--texto2); font-size: .92rem; }
+  .copiar { display: flex; margin: .4rem 0; border: 1px solid #c9ced6; border-radius: 8px; overflow: hidden; max-width: 30rem; }
+  .copiar code { flex: 1; padding: .45rem .6rem; background: #f6f7f9; font-family: Consolas, monospace; font-size: .85rem; }
+  .copiar button { border: 0; background: var(--azul); color: #fff; padding: 0 .9rem; cursor: pointer; font-family: inherit; font-weight: 600; }
+  .listo { background: #eaf7ee; border: 1px solid #b7e1c3; border-radius: 12px; padding: .9rem 1.1rem; margin-top: 1.2rem; }
+  details { background: #fff; border: 1px solid var(--borde); border-radius: 12px; padding: .7rem 1.1rem; margin-top: .8rem; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details p { margin: .5rem 0 .2rem; color: var(--texto2); }
+  a { color: var(--azul); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Cómo crear las credenciales de Zoom</h1>
+  <p class="bajada">Se hace <b>una sola vez por cuenta de Zoom</b> (una por congregación). Tarda unos 5 minutos.
+  Al final vas a tener dos datos, el <b>Client ID</b> y el <b>Client Secret</b>, para pegar en Zoom Orador.</p>
+
+  <div class="antes">
+    <p>⚠️ <b>Antes de empezar:</b></p>
+    <p>• Usá la <b>misma cuenta de Zoom que abre las reuniones</b> de esa congregación. Con las credenciales
+    de otra cuenta, Zoom no deja entrar a la reunión.</p>
+    <p>• Tenés que ser el <b>dueño</b> o un <b>administrador</b> de esa cuenta de Zoom. Si no lo sos, pedile a quien
+    lo sea que haga estos pasos o que te dé el permiso "Zoom for developers".</p>
+    <p>• Zoom muestra estas pantallas en inglés: acá van los nombres tal como aparecen.</p>
+  </div>
+
+  <a class="ir" href="https://marketplace.zoom.us/" target="_blank" rel="noopener noreferrer">Abrir Zoom App Marketplace ↗</a>
+
+  <ol class="pasos">
+    <li>
+      <h2>Iniciá sesión</h2>
+      <p>En la página que se abrió, tocá <span class="ui">Sign In</span> (arriba a la derecha) y entrá con la cuenta
+      de Zoom de la congregación.</p>
+    </li>
+    <li>
+      <h2>Empezá una app nueva</h2>
+      <p>Arriba a la derecha, abrí el menú <span class="ui">Develop</span> y elegí <span class="ui">Build App</span>.</p>
+      <p class="nota">En algunas versiones de la página es el enlace <span class="ui">Developers</span> (abajo a la izquierda)
+      y después el botón <span class="ui">+</span> → <span class="ui">Build an app</span>.</p>
+    </li>
+    <li>
+      <h2>Elegí el tipo de app</h2>
+      <p>Elegí <span class="ui">General App</span> y tocá <span class="ui">Create</span>.</p>
+    </li>
+    <li>
+      <h2>Ponele un nombre (opcional) y elegí cómo se maneja</h2>
+      <p>Arriba aparece un nombre automático. Si querés, cambialo con el lápiz ✏️ (por ejemplo, "Zoom Orador").</p>
+      <p>En <span class="ui">Select how the app is managed</span> elegí <span class="ui">User-managed</span>.</p>
+    </li>
+    <li>
+      <h2>Si te pide una dirección de redirección</h2>
+      <p>Más abajo, en <span class="ui">OAuth Information</span>, Zoom puede pedir <span class="ui">OAuth Redirect URL</span>
+      y <span class="ui">OAuth Allow Lists</span>. Zoom Orador no los usa, pero si no te deja seguir sin completarlos, pegá en
+      los dos esta dirección:</p>
+      <div class="copiar"><code id="url">https://jorgele.github.io/zoom-orador/</code><button type="button" data-copiar="url">Copiar</button></div>
+    </li>
+    <li>
+      <h2>Activá el Meeting SDK</h2>
+      <p>En el menú de la izquierda, entrá a <span class="ui">Features</span> y después a la pestaña
+      <span class="ui">Embed</span>. Activá el interruptor <span class="ui">Meeting SDK</span>.</p>
+      <p class="nota">Es lo único que necesita Zoom Orador: no hace falta agregar <span class="ui">Scopes</span> ni publicar la app.</p>
+    </li>
+    <li>
+      <h2>Copiá las credenciales</h2>
+      <p>Volvé a <span class="ui">Basic Information</span> (menú de la izquierda). En el recuadro
+      <span class="ui">App Credentials</span> están el <span class="ui">Client ID</span> y el <span class="ui">Client Secret</span>
+      (el secret se ve tocando el ojo 👁 o el botón de copiar).</p>
+      <p>Si hay dos juegos (<span class="ui">Development</span> y <span class="ui">Production</span>), usá los de
+      <b>Development</b>: alcanzan para entrar a las reuniones de esta misma cuenta.</p>
+    </li>
+    <li>
+      <h2>Pegalas en Zoom Orador</h2>
+      <p>Volvé a la ventana de Zoom Orador. En <b>Agregar una cuenta</b> escribí el nombre de la congregación,
+      pegá el <b>Client ID</b> y el <b>Client Secret</b> y tocá <b>Guardar</b>.</p>
+    </li>
+  </ol>
+
+  <div class="listo">✅ Listo. Ya podés conectar la reunión: elegí la congregación, poné el número y el código de la
+  reunión y tocá <b>Conectar</b>. Si la reunión tiene sala de espera, admití a "Panel orador".</div>
+
+  <details>
+    <summary>¿Dónde encuentro las credenciales más adelante?</summary>
+    <p>En marketplace.zoom.us, con la misma cuenta: menú <span class="ui">Manage</span> (o <span class="ui">Develop</span> →
+    <span class="ui">Created Apps</span>), abrí tu app y entrá a <span class="ui">Basic Information</span>.</p>
+  </details>
+  <details>
+    <summary>Zoom Orador dice que las credenciales no sirven o no puede entrar</summary>
+    <p>• Revisá que copiaste el Client ID y el Client Secret completos, sin espacios.</p>
+    <p>• Revisá que el <span class="ui">Meeting SDK</span> esté activado (paso 6).</p>
+    <p>• Revisá que la app esté creada con la <b>misma cuenta</b> que abre la reunión.</p>
+    <p>• Si el número de reunión es de otra cuenta de Zoom, no se puede entrar con estas credenciales.</p>
+  </details>
+  <details>
+    <summary>¿Es seguro guardar el Client Secret en Zoom Orador?</summary>
+    <p>Sí: queda solo en esta PC, no se muestra en ninguna pantalla después de guardarlo y nunca se manda a las
+    tablets ni a los teléfonos. No lo compartas con nadie.</p>
+  </details>
+</main>
+<script>
+  document.querySelectorAll('[data-copiar]').forEach(b => b.onclick = async () => {
+    const t = document.getElementById(b.dataset.copiar).textContent;
+    try { await navigator.clipboard.writeText(t); } catch (e) { /* sin portapapeles */ }
+    b.textContent = '✓ Copiado'; setTimeout(() => { b.textContent = 'Copiar'; }, 2000);
+  });
+</script>
+</body>
+</html>
