@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zoom Orador · La pantalla del orador para reuniones por Zoom</title>
+<meta name="description" content="Programa gratuito para Windows: muestra al orador, en una tablet o teléfono, quién levantó la mano en Zoom, un cronómetro y mensajes.">
+<link rel="icon" href="icono.png">
+<style>
+  :root {
+    --azul: #1a5fb4; --azul-oscuro: #0f3f7a; --amarillo: #ffc41e; --texto: #1d232b; --texto2: #5b6470;
+    --fondo: #f4f6f9; --borde: #e1e5ea; --verde: #1a7f37;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; color: var(--texto); background: #fff; line-height: 1.55; }
+  a { color: var(--azul); }
+  .ancho { max-width: 68rem; margin: 0 auto; padding: 0 1.25rem; }
+  section { padding: 3.5rem 0; }
+  section.gris { background: var(--fondo); }
+  h2 { font-size: 1.7rem; margin: 0 0 .4rem; letter-spacing: -.01em; }
+  .bajada { color: var(--texto2); margin: 0 0 2rem; font-size: 1.05rem; }
+
+  /* Encabezado */
+  header { background: linear-gradient(160deg, var(--azul-oscuro), var(--azul)); color: #fff; }
+  .barra { display: flex; align-items: center; gap: .7rem; padding: 1.1rem 0; }
+  .barra img { width: 36px; height: 36px; }
+  .barra b { font-size: 1.15rem; }
+  .barra nav { margin-left: auto; display: flex; gap: 1.2rem; font-size: .95rem; }
+  .barra nav a { color: #dbe7f7; text-decoration: none; }
+  .barra nav a:hover { color: #fff; }
+  @media (max-width: 640px) { .barra nav { display: none; } }
+  .portada { display: grid; grid-template-columns: 1.05fr 1fr; gap: 3rem; align-items: center; padding: 2.5rem 0 4rem; }
+  @media (max-width: 860px) { .portada { grid-template-columns: 1fr; } }
+  .portada h1 { font-size: clamp(2rem, 4.2vw, 2.9rem); line-height: 1.12; margin: 0 0 1rem; letter-spacing: -.02em; }
+  .portada p { font-size: 1.12rem; color: #e3ecf8; margin: 0 0 1.8rem; }
+  .botones { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; }
+  .boton { display: inline-flex; align-items: center; gap: .5rem; padding: .85rem 1.4rem; border-radius: 10px;
+           font-weight: 600; text-decoration: none; font-size: 1.02rem; border: 0; cursor: pointer; font-family: inherit; }
+  .boton.principal { background: var(--amarillo); color: #1d232b; }
+  .boton.principal:hover { filter: brightness(1.05); }
+  .boton.secundario { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.35); }
+  .version { font-size: .88rem; color: #c3d5ee; margin-top: 1rem; }
+
+  /* Imitación de la pantalla del orador */
+  .tablet { background: #111; border-radius: 22px; padding: 14px; box-shadow: 0 30px 60px rgba(0,0,0,.35); }
+  .pantalla { background: #000; color: #fff; border-radius: 10px; display: grid; grid-template-columns: 3fr 1.3fr; min-height: 300px; overflow: hidden; font-size: .95rem; }
+  .lista { padding: .8rem; }
+  .persona { padding: .35rem .6rem; border-bottom: 1px solid #222; display: flex; gap: .5rem; align-items: center; }
+  .persona.mano { background: #3b2f00; color: #ffe08a; font-weight: 700; border-radius: 6px; border-bottom: 0; margin-bottom: 3px; }
+  .persona .mic { margin-left: auto; opacity: .7; font-size: .8rem; }
+  .costado { border-left: 1px solid #222; display: flex; flex-direction: column; }
+  .crono { font-size: 2.3rem; font-weight: 800; text-align: center; padding: 1.2rem 0 .4rem; font-variant-numeric: tabular-nums; }
+  .crono small { display: block; font-size: .7rem; font-weight: 400; color: #8a929c; }
+  .mensaje { margin: .6rem; padding: .6rem; background: #0b3a6e; border-radius: 8px; font-size: .85rem; }
+
+  /* Funciones */
+  .tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; }
+  .tarjeta { background: #fff; border: 1px solid var(--borde); border-radius: 14px; padding: 1.2rem 1.3rem; }
+  .tarjeta .emoji { font-size: 1.6rem; }
+  .tarjeta h3 { margin: .4rem 0 .3rem; font-size: 1.05rem; }
+  .tarjeta p { margin: 0; color: var(--texto2); font-size: .95rem; }
+
+  /* Instalación */
+  .pasos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; counter-reset: paso; }
+  @media (max-width: 860px) { .pasos { grid-template-columns: 1fr; } }
+  .paso { border: 1px solid var(--borde); border-radius: 14px; padding: 1.3rem; position: relative; background: #fff; }
+  .paso::before { counter-increment: paso; content: counter(paso); position: absolute; top: -14px; left: 1.2rem;
+                  background: var(--azul); color: #fff; width: 28px; height: 28px; border-radius: 50%;
+                  display: grid; place-items: center; font-weight: 700; font-size: .9rem; }
+  .paso h3 { margin: .3rem 0 .6rem; font-size: 1.05rem; }
+  .teclas { display: flex; align-items: center; gap: .4rem; font-size: 1.1rem; }
+  kbd { display: inline-block; min-width: 2.4rem; padding: .35rem .6rem; border: 1px solid #c9ced6; border-bottom-width: 3px;
+        border-radius: 7px; background: #fff; font-family: inherit; font-weight: 600; text-align: center; }
+  .comando { display: flex; margin-top: .4rem; border: 1px solid #c9ced6; border-radius: 9px; overflow: hidden; }
+  .comando code { flex: 1; padding: .6rem .7rem; font-size: .78rem; background: #f6f7f9; word-break: break-all; font-family: Consolas, ui-monospace, monospace; }
+  .comando button { border: 0; background: var(--azul); color: #fff; padding: 0 1rem; font-weight: 600; cursor: pointer; font-family: inherit; white-space: nowrap; }
+  .comando button.ok { background: var(--verde); }
+  .ejecutar { margin-top: .6rem; border: 1px solid var(--borde); border-radius: 8px; padding: .6rem .7rem; background: #fafbfc; font-size: .85rem; color: var(--texto2); }
+  .ejecutar .caja { margin-top: .35rem; background: #fff; border: 1px solid #9aa5b1; padding: .3rem .5rem; font-family: Consolas, monospace; font-size: .75rem; color: #1d232b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nota { margin-top: 1.4rem; padding: 1rem 1.2rem; border-radius: 12px; background: #eaf7ee; border: 1px solid #b7e1c3; font-size: .95rem; }
+  .alternativa { margin-top: 1.2rem; font-size: .95rem; color: var(--texto2); }
+  .alternativa summary { cursor: pointer; color: var(--azul); font-weight: 600; }
+  .alternativa ol { margin: .6rem 0 0; }
+
+  /* Primer uso y preguntas */
+  .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; }
+  @media (max-width: 860px) { .dos { grid-template-columns: 1fr; } }
+  ol.grande { padding-left: 1.3rem; margin: 0; }
+  ol.grande li { margin-bottom: .8rem; }
+  details.pregunta { border-bottom: 1px solid var(--borde); padding: .9rem 0; }
+  details.pregunta summary { cursor: pointer; font-weight: 600; }
+  details.pregunta p { margin: .5rem 0 0; color: var(--texto2); }
+
+  footer { background: #12161c; color: #9aa3ae; font-size: .9rem; padding: 2rem 0; }
+  footer a { color: #c9d4e2; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="ancho">
+    <div class="barra">
+      <img src="icono.png" alt="">
+      <b>Zoom Orador</b>
+      <nav><a href="#funciones">Qué hace</a><a href="#instalar">Instalar</a><a href="#primer-uso">Primer uso</a><a href="#preguntas">Preguntas</a></nav>
+    </div>
+    <div class="portada">
+      <div>
+        <h1>Quién levantó la mano, a la vista del orador</h1>
+        <p>Un programa gratuito para Windows que le muestra al orador, en una tablet o un teléfono,
+        los participantes de la reunión de Zoom con las manos levantadas arriba, un cronómetro y
+        mensajes del anfitrión.</p>
+        <div class="botones">
+          <a class="boton principal" href="#instalar">⬇ Instalar en un paso</a>
+          <a class="boton secundario" href="https://github.com/jorgele/zoom-orador/releases/latest/download/ZoomOrador.zip">Descargar .zip</a>
+        </div>
+        <div class="version" id="version">Gratis · Windows 10 y 11 · Se actualiza solo</div>
+      </div>
+      <div class="tablet" aria-label="Ejemplo de la pantalla del orador">
+        <div class="pantalla">
+          <div class="lista">
+            <div class="persona mano">✋ María González <span class="mic">🎤</span></div>
+            <div class="persona mano">✋ Familia Pereyra <span class="mic">🔇</span></div>
+            <div class="persona">Ana Martínez <span class="mic">🔇</span></div>
+            <div class="persona">Carlos Díaz <span class="mic">🔇</span></div>
+            <div class="persona">Jorge y Silvia <span class="mic">🔇</span></div>
+            <div class="persona">Lucía Fernández <span class="mic">🔇</span></div>
+            <div class="persona">Roberto Sosa <span class="mic">🔇</span></div>
+          </div>
+          <div class="costado">
+            <div class="crono">04:32<small>restantes</small></div>
+            <div class="mensaje">Quedan 5 minutos</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section id="funciones">
+  <div class="ancho">
+    <h2>Qué hace</h2>
+    <p class="bajada">La PC del anfitrión se conecta a la reunión y reparte todo por el Wi-Fi del lugar.</p>
+    <div class="tarjetas">
+      <div class="tarjeta"><div class="emoji">✋</div><h3>Manos levantadas arriba</h3>
+        <p>En el orden en que las levantaron, resaltadas. El resto, por orden alfabético, con su micrófono.</p></div>
+      <div class="tarjeta"><div class="emoji">⏱️</div><h3>Cronómetro</h3>
+        <p>Hacia adelante, cuenta regresiva o hasta una hora fija. Si se pasa del tiempo, lo muestra en rojo.</p></div>
+      <div class="tarjeta"><div class="emoji">💬</div><h3>Mensajes al orador</h3>
+        <p>Textos cortos que aparecen destacados, y un botón para llamarle la atención con un destello.</p></div>
+      <div class="tarjeta"><div class="emoji">📱</div><h3>Nada que instalar en los teléfonos</h3>
+        <p>Tablets y teléfonos entran desde el navegador escaneando un código QR. El anfitrión aprueba cada uno.</p></div>
+      <div class="tarjeta"><div class="emoji">👥</div><h3>Asistentes</h3>
+        <p>Otro dispositivo puede manejar el cronómetro y los mensajes, sin acceso a Zoom.</p></div>
+      <div class="tarjeta"><div class="emoji">🏛️</div><h3>Varias congregaciones</h3>
+        <p>Una cuenta de Zoom por congregación. Cada una recuerda su reunión y sus ajustes.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="instalar" class="gris">
+  <div class="ancho">
+    <h2>Instalar en un paso</h2>
+    <p class="bajada">En la PC que abre la reunión de Zoom. No hace falta ser administrador.</p>
+    <div class="pasos">
+      <div class="paso">
+        <h3>Abrí "Ejecutar"</h3>
+        <div class="teclas"><kbd>⊞ Windows</kbd> + <kbd>R</kbd></div>
+        <div class="ejecutar">Aparece una ventanita llamada <b>Ejecutar</b>.
+          <div class="caja">Abrir: ▏</div></div>
+      </div>
+      <div class="paso">
+        <h3>Copiá y pegá este comando</h3>
+        <div class="comando"><code id="comando">powershell -NoProfile -c "irm https://jorgele.github.io/zoom-orador/instalar.ps1 | iex"</code><button type="button" id="copiar">Copiar</button></div>
+        <p style="margin:.6rem 0 0;font-size:.9rem;color:var(--texto2)">En la ventanita: <kbd>Ctrl</kbd> + <kbd>V</kbd> para pegar.</p>
+      </div>
+      <div class="paso">
+        <h3>Apretá Enter</h3>
+        <div class="teclas"><kbd style="min-width:5rem">Enter ↵</kbd></div>
+        <p style="margin:.6rem 0 0;font-size:.9rem;color:var(--texto2)">Se ve una ventana azul unos segundos mientras se instala, y después se abre Zoom Orador.</p>
+      </div>
+    </div>
+    <div class="nota">✅ Listo. Queda el acceso directo <b>Zoom Orador</b> en el escritorio y en el menú Inicio, y su
+      ícono junto al reloj de Windows mientras está abierto. Las versiones nuevas se instalan con un clic desde el programa.</div>
+    <details class="alternativa">
+      <summary>¿Preferís descargar el archivo?</summary>
+      <ol>
+        <li>Descargá <a href="https://github.com/jorgele/zoom-orador/releases/latest/download/ZoomOrador.zip">ZoomOrador.zip</a>.</li>
+        <li>Clic derecho sobre el archivo → <b>Propiedades</b> → marcá <b>Desbloquear</b> (si aparece) → <b>Aceptar</b>.</li>
+        <li>Clic derecho → <b>Extraer todo</b>, en una carpeta que no vayas a borrar (por ejemplo, Documentos).</li>
+        <li>Abrí <b>Iniciar Zoom Orador</b> dentro de esa carpeta. Desde ahí, usá el acceso directo del escritorio.</li>
+      </ol>
+    </details>
+  </div>
+</section>
+
+<section id="primer-uso">
+  <div class="ancho dos">
+    <div>
+      <h2>Primer uso</h2>
+      <p class="bajada">Se hace una sola vez.</p>
+      <ol class="grande">
+        <li><b>Agregá la cuenta de Zoom</b> de tu congregación: un nombre y los datos de su app de Zoom
+          (ver al lado cómo crearla).</li>
+        <li><b>Conectá la reunión:</b> elegí la congregación, poné el número y el código de la reunión
+          y tocá <b>Conectar</b>. Si hay sala de espera, admití a "Panel orador".</li>
+        <li><b>Conectá la tablet del orador:</b> tocá <b>Conectar con QR</b> y escanealo con la cámara
+          (tiene que estar en el mismo Wi-Fi). La primera vez el navegador avisa "conexión no privada":
+          <i>Configuración avanzada → Continuar</i>.</li>
+        <li><b>Aprobala</b> en el programa, como <b>orador</b> (solo ve) o <b>asistente</b> (maneja el
+          cronómetro y los mensajes). Queda aprobada para siempre.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>Crear la app en Zoom</h2>
+      <p class="bajada">Una vez por cuenta de Zoom, con la cuenta que abre las reuniones.</p>
+      <ol class="grande">
+        <li>Entrá a <a href="https://marketplace.zoom.us" rel="noopener">marketplace.zoom.us</a> con esa cuenta.</li>
+        <li><b>Develop → Build App → General App</b>.</li>
+        <li>En <b>Features → Embed</b>, activá <b>Meeting SDK</b>.</li>
+        <li>En <b>App Credentials</b>, copiá el <b>Client ID</b> y el <b>Client Secret</b> y pegalos en
+          Zoom Orador al agregar la cuenta.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section id="preguntas" class="gris">
+  <div class="ancho">
+    <h2>Preguntas</h2>
+    <details class="pregunta"><summary>¿Qué necesito?</summary>
+      <p>Una PC con Windows 10 u 11 (con Microsoft Edge, que ya viene), una cuenta de Zoom con su app
+      creada (ver arriba) y que la PC y las tablets o teléfonos estén en el mismo Wi-Fi.</p></details>
+    <details class="pregunta"><summary>¿Es seguro el comando de instalación?</summary>
+      <p>Descarga el programa desde su página oficial en GitHub, donde se puede ver todo el código, y lo
+      instala solo para tu usuario. El programa usa el Node.js oficial, con su firma digital. Las credenciales
+      de Zoom y los dispositivos aprobados quedan solo en tu PC, y las pantallas solo funcionan dentro de tu red.</p></details>
+    <details class="pregunta"><summary>¿Cómo se actualiza?</summary>
+      <p>Solo: cuando hay una versión nueva, el programa lo avisa y se actualiza con un clic, sin perder
+      las cuentas ni los dispositivos. También podés volver a correr el comando de instalación.</p></details>
+    <details class="pregunta"><summary>¿Cómo lo cierro?</summary>
+      <p>Clic derecho en su ícono junto al reloj → <b>Salir de Zoom Orador</b>. Cerrar la ventana del panel no lo
+      detiene: sigue funcionando para que la pantalla del orador no se corte.</p></details>
+    <details class="pregunta"><summary>¿Cómo lo desinstalo?</summary>
+      <p>Salí del programa. Después apretá <kbd>⊞ Windows</kbd> + <kbd>R</kbd>, pegá
+      <code>%LOCALAPPDATA%\Programs</code> y apretá Enter: en la carpeta que se abre, borrá <b>ZoomOrador</b>.
+      Por último, borrá el acceso directo "Zoom Orador" del escritorio.</p></details>
+    <details class="pregunta"><summary>Una tablet dice "conexión no privada". ¿Está bien?</summary>
+      <p>Sí: la conexión está cifrada con un certificado propio de tu PC, que el navegador no conoce.
+      Para que no avise más, en esa tablet tocá el candado de la pantalla del orador y seguí los pasos para
+      instalar el certificado.</p></details>
+  </div>
+</section>
+
+<footer>
+  <div class="ancho">
+    Zoom Orador es un programa independiente y gratuito, <b>sin relación con Zoom Video Communications</b>.
+    "Zoom" es una marca de sus respectivos dueños. · <a href="https://github.com/jorgele/zoom-orador">Código en GitHub</a>
+  </div>
+</footer>
+
+<script>
+  // Copiar el comando de instalación
+  document.getElementById('copiar').onclick = async function () {
+    const texto = document.getElementById('comando').textContent;
+    try { await navigator.clipboard.writeText(texto); }
+    catch (e) { const r = document.createRange(); r.selectNodeContents(document.getElementById('comando')); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand('copy'); }
+    this.textContent = '✓ Copiado'; this.classList.add('ok');
+    setTimeout(() => { this.textContent = 'Copiar'; this.classList.remove('ok'); }, 2500);
+  };
+  // Mostrar la última versión publicada
+  fetch('https://api.github.com/repos/jorgele/zoom-orador/releases/latest')
+    .then(r => r.ok ? r.json() : null)
+    .then(v => { if (v && v.tag_name) document.getElementById('version').textContent = `Versión ${v.tag_name.replace(/^v/, '')} · Gratis · Windows 10 y 11 · Se actualiza solo`; })
+    .catch(() => {});
+</script>
+</body>
+</html>

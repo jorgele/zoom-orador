@@ -12,6 +12,10 @@ Muestra al orador, en un navegador de la red local:
 
 ## Instalar
 
+**Lo más fácil:** seguir los pasos de https://jorgele.github.io/zoom-orador (instalación en un paso).
+
+O a mano:
+
 1. Descargar **`ZoomOrador.zip`** de la última versión en
    [Releases](https://github.com/jorgele/zoom-orador/releases/latest).
 2. Antes de descomprimirlo: clic derecho → *Propiedades* → marcar **Desbloquear** (si aparece) → *Aceptar*.
