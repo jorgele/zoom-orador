@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Motor de Zoom (ventana oculta)</title>
+</head>
+<body>
+<!-- Esta página la abre el programa en una ventana OCULTA. Es la única que habla con Zoom:
+     entra a la reunión cuando el puente lo pide, lee la lista de participantes y se la manda
+     al servidor. Así, recargar o cerrar la página del puente no saca a nadie de la reunión. -->
+<div id="zoom"></div>
+
+<script>window.__ZOOM_MEETINGSDK_UI_STATIC_BASE__ = 'https://source.zoom.us/6.10.5/ui/';</script>
+<script src="https://source.zoom.us/6.10.5/lib/vendor/react.min.js"></script>
+<script src="https://source.zoom.us/6.10.5/lib/vendor/react-dom.min.js"></script>
+<script src="https://source.zoom.us/6.10.5/lib/vendor/redux.min.js"></script>
+<script src="https://source.zoom.us/6.10.5/lib/vendor/redux-thunk.min.js"></script>
+<script src="https://source.zoom.us/6.10.5/lib/vendor/lodash.min.js"></script>
+<script src="https://source.zoom.us/zoom-meeting-embedded-6.10.5.min.js"></script>
+<script>
+const client = window.ZoomMtgEmbedded ? ZoomMtgEmbedded.createClient() : null;
+let ws = null, version = null, enReunion = false, iniciado = false, publicador = null, recargando = false;
+const manoDesde = new Map(); // userId -> momento en que levantó la mano
+
+const enviar = obj => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); };
+const informar = (estado, detalle = '') => enviar({ tipo: 'zoomEstado', estado, detalle });
+
+function publicar() {
+  if (!enReunion) return;
+  const yo = client.getCurrentUser()?.userId;
+  const ahora = Date.now();
+  const participantes = client.getAttendeeslist()
+    .filter(p => p.userId !== yo)
+    .map(p => {
+      if (p.bRaiseHand && !manoDesde.has(p.userId)) manoDesde.set(p.userId, ahora);
+      if (!p.bRaiseHand) manoDesde.delete(p.userId);
+      return {
+        id: p.userId,
+        nombre: p.userName || p.displayName || '(sin nombre)',
+        mano: !!p.bRaiseHand,
+        manoDesde: manoDesde.get(p.userId) || null,
+        reaccion: p.feedback || 0,
+        // Micrófono: 'sin' (no conectó audio), 'cerrado' (silenciado) o 'abierto'
+        mic: !p.audio ? 'sin' : (p.muted ? 'cerrado' : 'abierto'),
+      };
+    });
+  enviar({ tipo: 'lista', conectado: true, participantes });
+}
+
+async function entrar({ reunion, clave, nombre, cuenta }) {
+  if (!client) return informar('error', 'No se pudo cargar el SDK de Zoom (¿sin internet?).');
+  if (enReunion) return informar('conectado');
+  try {
+    informar('conectando');
+    // La firma se hace con las credenciales de la cuenta (congregación) elegida en el puente
+    const r = await (await fetch('/firma?reunion=' + encodeURIComponent(reunion) + '&cuenta=' + encodeURIComponent(cuenta || ''))).json();
+    if (!r.firma) throw new Error(r.error || 'sin firma');
+    if (!iniciado) {
+      await client.init({
+        zoomAppRoot: document.getElementById('zoom'), language: 'es-ES', patchJsMedia: true, leaveOnPageUnload: true,
+        customize: { video: { defaultViewType: 'minimized' } }, // sin videos
+        maximumVideosInGalleryView: 1,
+      });
+      iniciado = true;
+    }
+    await client.join({ signature: r.firma, meetingNumber: reunion, password: clave, userName: nombre });
+    try { await client.stopAudio(); } catch {} // sin audio: la reunión ya suena en el Zoom de la PC
+    enReunion = true;
+    for (const ev of ['user-added', 'user-removed', 'user-updated']) client.on(ev, publicar);
+    publicador = setInterval(publicar, 3000); // respaldo por si algún evento no llega
+    client.on('connection-change', e => {
+      if (e && e.state === 'Closed') { enReunion = false; informar('desconectado', 'La reunión terminó o el panel fue expulsado.'); enviar({ tipo: 'lista', conectado: false, participantes: [] }); }
+    });
+    informar('conectado');
+    publicar();
+  } catch (err) {
+    informar('error', err?.reason || err?.message || JSON.stringify(err));
+  }
+}
+
+async function salir() {
+  if (enReunion) { try { await client.leaveMeeting(); } catch {} }
+  enReunion = false;
+  clearInterval(publicador);
+  enviar({ tipo: 'lista', conectado: false, participantes: [] });
+  informar('desconectado');
+  recargando = true;
+  location.reload(); // empezar limpio para la próxima reunión
+}
+
+function conectar() {
+  ws = new WebSocket(`ws://${location.host}/ws?rol=motor`);
+  ws.onopen = () => informar(enReunion ? 'conectado' : 'desconectado');
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.tipo === 'version') { version = m.v; return; }
+    if (m.tipo === 'zoom' && m.accion === 'conectar') entrar(m);
+    if (m.tipo === 'zoom' && m.accion === 'salir') salir();
+  };
+  ws.onclose = async () => {
+    if (recargando) return;
+    // El programa se cerró (o murió): salir de la reunión para no dejar un "Panel orador"
+    // fantasma, y DETENERSE. No reintentar: al volver a abrirse, el programa lanza un motor nuevo.
+    if (enReunion) {
+      enReunion = false;
+      try { await Promise.race([client.leaveMeeting(), new Promise(r => setTimeout(r, 3000))]); } catch {}
+    }
+    location.href = 'about:blank';
+  };
+}
+conectar();
+</script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+# Zoom → Orador — contexto del proyecto
+
+Programa para Windows 11 que muestra a un **orador** (en una tablet/teléfono de la red local) solo
+los participantes de una reunión de Zoom, con las manos levantadas arriba, más un cronómetro y
+mensajes que manejan el **anfitrión** (puente) y los **asistentes**. Todo en español rioplatense.
+
+## Arquitectura
+- `server.js` (Node 24, ESM; se empaqueta a `app.cjs` con esbuild). Única fuente de verdad del
+  estado (lista, cronómetro, mensaje, tamaños). Reparte el estado COMPLETO por WebSocket a todos.
+  - HTTP `127.0.0.1:3000` → solo esta PC: `/puente`, `/motor`, `/info`, `/config`, `/firma`.
+  - HTTPS `:3443` → red local, SOLO IPs privadas: `/` y `/asistente` (misma página `dispositivo.html`),
+    `/certificado`, `/certificado.crt`, `/diag` (diagnóstico de los teléfonos → `registro.txt`).
+- **Motor** (`public/motor.html`): la ÚNICA página que habla con Zoom (Meeting SDK Web 6.10.5,
+  vista componente, desde source.zoom.us). El servidor lo abre en un **Edge headless** con perfil
+  `privado/motor-perfil-<puerto>`, lo vigila y lo reabre (reentra solo a la reunión pedida). Al cerrar
+  el programa: primero ordena "salir" de la reunión y después mata Edge (evita "Panel orador" fantasma).
+  Perfil se limpia en cada arranque salvo la caché web (SDK ~8 MB).
+- **Puente** (`public/puente.html`): solo tablero (sin SDK). Se puede recargar/cerrar sin afectar nada.
+- **Dispositivos** (`public/dispositivo.html`): orador (solo ve) o asistente (cronómetro, mensajes,
+  alerta, destacar, tamaños). El ROL lo asigna el anfitrión al aprobar y lo impone el servidor en cada
+  orden. Identidad = id aleatorio en localStorage (el servidor guarda solo su SHA-256) + código de 4 cifras.
+- `certificados.js`: autoridad propia (10 años) con **Name Constraints** (solo IPs privadas y localhost)
+  + certificado de servidor (800 días, se renueva si cambia la IP). `VERSION_CERT = 3` en server.js.
+
+## Datos privados: `privado/`
+`config.json` (`{cuentas:[{id,nombre,sdkKey,sdkSecret,reunion,clave,nombreReunion}], ultima}`: una
+cuenta de Zoom por congregación; el formato viejo `{sdkKey,sdkSecret}` se convierte solo en "Cuenta principal";
+`/info` nunca devuelve el secret; el motor pide `/firma?reunion=&cuenta=`), `certificado.json` (con clave privada), `dispositivos.json`,
+`registro.txt`, `motor-perfil-*`. Para compartir el programa: borrar `privado/`. Las versiones viejas
+tenían esos archivos en la raíz: se mudan solos al arrancar.
+
+## Funciones ya hechas
+Lista ordenada (manos por orden de llegada → otras reacciones → resto alfabético; hasta 2 líneas por
+nombre con mano; vuelve arriba si aparece una mano nueva), micrófono 🎤/🔇 (`p.audio`/`p.muted` del SDK),
+cronómetro 3 modos (asc / regresiva / hora de fin; exceso en rojo +mm:ss y destello cada 30 s),
+mensaje ≤128 car. con cuadro flotante destacado 10 s (deja ver 2 filas) + "destacar de nuevo",
+"llamar la atención" (destello rojo en orador, aviso discreto en asistentes/puente), tamaño de letra y
+de cronómetro compartidos, barra del orador oculta (mantener apretado 2 s, se oculta a los 20 s),
+Wake Lock + video de respaldo, QR para conectar dispositivos, aprobación/rechazo/quitar/cambiar rol,
+latido WS cada 5 s en ambos sentidos (página abandona conexión muda a los 12 s), recarga automática
+de páginas si cambia la versión del programa, aviso en el puente si hay versión nueva en disco.
+
+## Seguridad (revisada y probada con ataques reales)
+Puerto 3000 solo localhost con chequeo de Host/Origin; red solo IPs privadas (`esPrivada`, sin
+adaptadores virtuales); dispositivos sin aprobar no reciben datos ni pueden ordenar; límites por IP
+(2 pendientes, 20 conexiones, 30 diag/min); lista de Zoom validada (nombre ≤120, sin caracteres de
+control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
+
+## Construir y distribuir
+- `npm start` (desarrollo) · `npm run build` → `dist/ZoomOrador` (node.exe oficial FIRMADO + `app.cjs`
+  + `public/` + `Iniciar Zoom Orador.cmd`). NO usar un .exe SEA: Smart App Control lo bloquea.
+- Repo PÚBLICO `github.com/jorgele/zoom-orador` (commits con el correo noreply de GitHub, nunca
+  el Gmail). Publicar: subir `version` en package.json, commit, `git tag -a vX.Y.Z -m "notas"`,
+  push de main y la etiqueta → `.github/workflows/publicar.yml` sube `ZoomOrador.zip` (instalar) y
+  `actualizacion.zip` (app.cjs + public + lanzador) a Releases.
+- `actualizar.js`: el programa empaquetado (versión inyectada por esbuild `__VERSION_APP__`; con
+  `npm start` = "desarrollo", sin actualizar) busca la última release al arrancar y cada 6 h; el
+  puente ofrece "Actualizar ahora" (solo fuera de reunión): descomprime con `tar.exe`, reemplaza
+  archivos, mata el cmd padre, abre el lanzador de nuevo con `ZO_REINICIO=1` y sale. Crea accesos
+  directos (escritorio + menú Inicio) la primera vez (`privado/accesos.txt`).
+- `ZO_ACTUALIZACIONES=<url>` simula la API de GitHub; `SIN_ACCESOS=1`; `DESTINO=` y `VERSION_APP=`
+  en build.mjs para armar copias de prueba en el scratchpad (probado así de punta a punta).
+- Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`.
+
+## Cómo probar (lecciones aprendidas)
+- **Nunca probar desde `dist/`** (es la carpeta que usa el usuario): copiar `app.cjs`+`public` a una
+  carpeta del scratchpad y usar puertos 3093/3493.
+- El servidor carga las páginas en memoria al arrancar: tras editar páginas, reiniciar el servidor de prueba.
+- Pruebas reales con Edge headless (`--ignore-certificate-errors --remote-debugging-port`) por CDP,
+  un `--user-data-dir` distinto por "dispositivo". Arrancarlos con `about:blank` (si no, hay pendientes extra).
+- Páginas de dispositivos: sintaxis compatible ES2016 (verificar con acorn); polyfills en un script ES5 aparte.
+- Cerrar al final pestañas del navegador integrado: si queda una en `/puente` ocupa conexiones.
+
+## Entorno del usuario
+PC anfitrión `192.168.1.222`. Hubo un conflicto de IP fija entre dos teléfonos (ya resuelto) que
+parecía un bug. Android congela pestañas en segundo plano (un teléfono = un navegador = un rol).
+El usuario prefiere respuestas breves, en español, y que se verifique todo antes de entregar.
+
+## Pendiente / ideas
+- Probar en reunión real: cierre limpio (sin "Panel orador" repetidos) y micrófonos.
+- Plan B si falla el motor oculto: que el puente maneje Zoom en su pestaña y reentre solo al recargar.

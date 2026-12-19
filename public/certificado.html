@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instalar certificado</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0 auto; max-width: 42rem; padding: 1rem 1.2rem 3rem; background: #111; color: #eee;
+         font-family: system-ui, sans-serif; line-height: 1.5; font-size: 1.05rem; }
+  h1 { font-size: 1.5rem; }
+  h2 { font-size: 1.15rem; margin-top: 1.8rem; color: #ffd54a; }
+  a.boton { display: inline-block; margin: .5rem 0; padding: .8rem 1.4rem; background: #2e86de; color: #fff;
+            border-radius: 8px; text-decoration: none; font-weight: 700; }
+  code { word-break: break-all; background: #222; padding: .2rem .4rem; border-radius: 4px; font-size: .85rem; }
+  li { margin: .3rem 0; }
+  .nota { color: #aaa; font-size: .95rem; }
+</style>
+</head>
+<body>
+<p><a href="/" style="color:#8bd">← Volver a la pantalla del orador</a></p>
+<h1>Quitar el aviso "No seguro"</h1>
+<p>La conexión ya está cifrada. El aviso aparece porque el dispositivo todavía no reconoce
+la PC del anfitrión. Se arregla instalando su certificado <b>una sola vez</b> en este dispositivo.</p>
+
+<a class="boton" href="/certificado.crt">Descargar certificado</a>
+
+<p class="nota">Para comprobar que es el correcto, la huella (SHA-256) debe coincidir con la que
+muestra el puente en la PC del anfitrión:<br><code>{{HUELLA}}</code></p>
+
+<h2>Android</h2>
+<ol>
+  <li>Tocá <b>Descargar certificado</b>.</li>
+  <li>Abrí <b>Ajustes → Seguridad y privacidad → Más ajustes de seguridad → Cifrado y credenciales →
+      Instalar un certificado → Certificado de CA</b> (los nombres varían según la marca; buscá
+      "certificado CA" en Ajustes).</li>
+  <li>Confirmá con <b>Instalar de todas formas</b> y elegí el archivo descargado.</li>
+  <li>Cerrá y volvé a abrir el navegador.</li>
+</ol>
+
+<p class="nota">En teléfonos más viejos (Android 10 o anterior): <b>Ajustes → Seguridad →
+Instalar desde almacenamiento</b> (o "Instalar certificados"), elegí <b>ZoomOrador.crt</b>, ponele
+un nombre y aceptá. Si lo pide, hay que tener un bloqueo de pantalla (PIN o patrón).</p>
+
+<h2>iPhone / iPad</h2>
+<ol>
+  <li>Abrí esta página en <b>Safari</b> y tocá <b>Descargar certificado</b> → <b>Permitir</b>.</li>
+  <li><b>Ajustes → Perfil descargado → Instalar</b> (pide el código del dispositivo).</li>
+  <li><b>Ajustes → General → Información → Configuración de confianza de certificados</b> →
+      activá <b>Zoom Orador</b>.</li>
+</ol>
+
+<h2>Windows</h2>
+<ol>
+  <li>Descargá el certificado y abrilo con doble clic → <b>Instalar certificado</b>.</li>
+  <li>Elegí <b>Usuario actual</b> → <b>Colocar todos los certificados en el siguiente almacén</b> →
+      <b>Entidades de certificación raíz de confianza</b> → Aceptar → Finalizar → Sí.</li>
+  <li>Cerrá y volvé a abrir el navegador.</li>
+</ol>
+
+<h2>Mac</h2>
+<ol>
+  <li>Descargá el certificado y abrilo: se agrega al <b>Llavero</b>.</li>
+  <li>En Acceso a Llaveros, abrí <b>Zoom Orador</b> → <b>Confiar</b> → "Al usar este certificado":
+      <b>Confiar siempre</b>.</li>
+</ol>
+
+<p class="nota">Este certificado solo sirve para la pantalla del orador de esta PC. Si
+más adelante no lo usás, se puede borrar desde los mismos menús.</p>
+</body>
+</html>

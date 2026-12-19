@@ -1,0 +1,10 @@
+node_modules/
+dist/
+privado/
+config.json
+certificado.json
+dispositivos.json
+registro.txt
+motor-perfil*/
+ZoomOrador.zip
+*.zip

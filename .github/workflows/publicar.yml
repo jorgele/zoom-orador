@@ -1,0 +1,44 @@
+# Publica una versión nueva cuando se sube una etiqueta "vX.Y.Z" (igual a la versión de package.json).
+# Arma el programa en Windows y sube a Releases:
+#   - ZoomOrador.zip     → para instalar por primera vez
+#   - actualizacion.zip  → lo que descarga el actualizador del programa
+# Las notas de la versión son el mensaje de la etiqueta: git tag -a v1.2.0 -m "Qué cambió"
+name: Publicar versión
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Traer la etiqueta completa (con su mensaje)
+        run: git fetch --force --tags
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - run: npm ci
+
+      - name: Comprobar que la etiqueta coincide con package.json
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "La etiqueta ${{ github.ref_name }} no coincide con la versión de package.json ($v)" }
+
+      - run: npm run build:zip
+
+      - name: Publicar en Releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" dist/ZoomOrador.zip dist/actualizacion.zip --title "Zoom Orador ${{ github.ref_name }}" --notes-from-tag

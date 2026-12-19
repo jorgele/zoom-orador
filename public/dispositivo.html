@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zoom → Orador</title>
+<style>
+  :root { color-scheme: dark; --escala: 1; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { margin: 0; background: #111; color: #eee; font-family: system-ui, sans-serif; }
+
+  /* Estado de la conexión (franja superior cuando no hay conexión) */
+  #conexion { position: fixed; top: 0; left: 0; right: 0; z-index: 25; background: #8a6d00; color: #fff;
+              text-align: center; padding: .3rem; font-size: 1rem; }
+
+  /* ================= Vista ORADOR: limpia, solo lo esencial ================= */
+  :root { --escalaCrono: 1; }
+  body.orador { display: flex; flex-direction: column; overflow: hidden; }
+  #vistaOrador { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+
+  /* Barra de datos: oculta; aparece al mantener apretada la pantalla 2 s y se esconde a los 20 s */
+  #barraOrador { position: absolute; top: 0; left: 0; right: 0; z-index: 12; display: flex; align-items: center;
+                 justify-content: space-between; gap: .5rem; padding: .6rem 1rem; color: #bbb; font-size: 1.05rem;
+                 background: rgba(28,28,28,.96); box-shadow: 0 4px 18px rgba(0,0,0,.5);
+                 transform: translateY(-110%); transition: transform .35s ease; }
+  #barraOrador.visible { transform: none; }
+  .barraGrupo { display: flex; align-items: center; flex-wrap: wrap; }
+  .barraGrupo > * { margin-left: .5rem; }
+  .barraGrupo .etiqueta { color: #888; font-size: .9rem; margin-left: .9rem; }
+  #barraOrador button { background: #333; color: #eee; border: 1px solid #555; border-radius: 6px;
+                        font-size: 1rem; min-width: 2.4rem; padding: .25rem .5rem; cursor: pointer; }
+  #enlaceCert { color: #8bd; font-size: .9rem; margin-left: .9rem; }
+  .codigoDisp { display: inline-block; margin-right: .6rem; padding: 0 .45rem; border-radius: 5px;
+                background: #333; color: #ffd54a; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .codigoDisp:empty { display: none; }
+  .pantallaOk { margin-right: .5rem; color: #ffd54a; }
+  #avisoReunion { color: #e66; }
+
+  /* Lista (3/4) + cronómetro y mensaje (1/4) */
+  #oradorCuerpo { flex: 1; min-height: 0; display: flex; flex-direction: row; }
+  #participantes { flex: 3; overflow-y: auto; min-height: 0; }
+  #lateral { flex: 1; display: flex; flex-direction: column; border-left: 2px solid #222; min-height: 0; min-width: 0; }
+  @media (max-aspect-ratio: 1/1) {
+    #oradorCuerpo { flex-direction: column; }
+    #lateral { flex: 0 0 auto; flex-direction: row; border-left: none; border-top: 2px solid #222; }
+    #lateral > * { flex: 1; }
+  }
+  #lista { list-style: none; margin: 0; padding: .5rem; }
+  #lista li { display: flex; align-items: center; padding: .45rem 1rem; border-bottom: 1px solid #222;
+              font-size: calc(1.6rem * var(--escala)); font-size: calc(clamp(1.3rem, 3.2vw, 2.2rem) * var(--escala)); }
+  #lista .nombre { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Manos levantadas: destacadas y, si el nombre es largo, hasta 2 líneas */
+  #lista li.destacado { background: #3a2f00; color: #ffd54a; font-weight: 700; border-left: 8px solid #ffd54a;
+                        font-size: calc(2.2rem * var(--escala)); font-size: calc(clamp(1.8rem, 4.5vw, 3.2rem) * var(--escala)); }
+  #lista li.destacado .nombre { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2;
+                                -webkit-box-orient: vertical; line-height: 1.15; }
+  #lista .orden { flex: 0 0 auto; min-width: 1.6em; opacity: .8; }
+  #lista .reaccion { flex: 0 0 auto; margin-left: .5em; font-size: .6em; opacity: .8; }
+  /* Micrófono de cada participante */
+  #lista .mic { flex: 0 0 auto; margin-left: .6em; font-size: .7em; line-height: 1; }
+  #lista .mic.abierto { color: #4cd964; }
+  #lista .mic.cerrado { color: #888; }
+  #vacio { padding: 2rem; text-align: center; color: #777; font-size: 1.5rem; }
+
+  #crono { display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 1rem .5rem; }
+  #reloj { font-size: calc(3.5rem * var(--escalaCrono)); font-size: calc(clamp(2.6rem, 6vw, 9rem) * var(--escalaCrono));
+           font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  @media (max-aspect-ratio: 1/1) { #reloj { font-size: calc(clamp(2.6rem, 11vw, 9rem) * var(--escalaCrono)); } }
+  #crono.pausa #reloj { color: #777; }
+  #crono.pasado #reloj { color: #ff3b3b; }
+  #cronoEstado { margin-top: .3rem; color: #888; font-size: 1rem; text-transform: uppercase; letter-spacing: .1em; }
+  #crono.pasado #cronoEstado { color: #ff6b6b; }
+
+  #mensaje { margin: .5rem; padding: 1rem; border-radius: 12px; color: #fff; font-weight: 600;
+             background: linear-gradient(135deg, #0d3b66, #14507f); box-shadow: 0 4px 14px rgba(0,0,0,.35);
+             font-size: calc(1.6rem * var(--escala)); font-size: calc(clamp(1.3rem, 2.6vw, 2.4rem) * var(--escala));
+             line-height: 1.25; overflow-wrap: break-word; overflow-y: auto; }
+
+  /* Mensaje DESTACADO: cuadro flotante grande, deja ver solo las dos primeras filas de la lista */
+  #mensajeFlotante { position: fixed; z-index: 14; left: 3vw; right: 3vw; bottom: 3vh; top: 30vh;
+                     display: flex; flex-direction: column; justify-content: center; padding: 2.5vh 4vw;
+                     border-radius: 28px; color: #fff; overflow: hidden;
+                     background: linear-gradient(135deg, #0d3b66, #2663a5);
+                     border: 1px solid rgba(255,255,255,.18);
+                     box-shadow: 0 30px 80px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.15);
+                     transition: top .6s ease, left .6s ease, right .6s ease, bottom .6s ease, opacity .6s ease, border-radius .6s ease;
+                     animation: aparecer .45s cubic-bezier(.2,.9,.3,1.2); }
+  #mensajeFlotante .etiqueta { font-size: clamp(.9rem, 1.8vw, 1.3rem); letter-spacing: .2em; text-transform: uppercase;
+                               opacity: .75; margin-bottom: 1.5vh; }
+  #mensajeFlotante .texto { font-weight: 700; line-height: 1.2; overflow-wrap: break-word;
+                            font-size: calc(2.4rem * var(--escala)); font-size: calc(clamp(2rem, 5.5vw, 5rem) * var(--escala)); }
+  #mensajeFlotante .progreso { position: absolute; left: 0; bottom: 0; height: 6px; width: 100%;
+                               background: rgba(255,255,255,.6); transform-origin: left; }
+  #mensajeFlotante.retrayendo { opacity: 0; border-radius: 12px; }
+  @keyframes aparecer { from { opacity: 0; transform: scale(.85) translateY(30px); } to { opacity: 1; transform: none; } }
+  @keyframes vaciar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+  #destello { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: #e00000; opacity: 0;
+              pointer-events: none; z-index: 16; }
+  #destello.activo { animation: alerta 1.6s ease-out; }
+  #destello.llamada { animation: llamada 3.2s linear; }
+  @keyframes llamada { 0%, 25%, 50%, 75%, 100% { opacity: 0; } 10%, 35%, 60%, 85% { opacity: .9; } }
+  @keyframes alerta { 0%, 50% { opacity: 0; } 10%, 60% { opacity: .75; } 100% { opacity: 0; } }
+
+  #despierto { position: fixed; bottom: 0; right: 0; width: 2px; height: 2px; opacity: .01; pointer-events: none; }
+  #avisoPantalla { position: fixed; bottom: .8rem; left: 50%; transform: translateX(-50%); z-index: 15;
+                   background: #444; color: #fff; padding: .6rem 1.2rem; border-radius: 8px; font-size: 1.1rem; }
+
+  /* ================= Vista ASISTENTE: lo frecuente arriba, los ajustes plegados abajo ================= */
+  #vistaAsistente { max-width: 36rem; margin: 0 auto; padding: 0 1rem 2rem; font-size: 1.05rem; }
+  #vistaAsistente .cabecera { display: flex; justify-content: space-between; align-items: center; padding: .7rem 0; color: #aaa; }
+  #vistaAsistente .cabecera b { color: #eee; }
+  .caja { margin-top: 1rem; padding: 1rem; background: #1c1c1c; border-radius: 12px; }
+  .caja h2 { margin: 0 0 .6rem; font-size: 1.05rem; color: #ccc; font-weight: 600; }
+  .modos { display: flex; flex-wrap: wrap; }
+  .modos label { margin: .2rem 1rem .2rem 0; }
+  .campo { margin-top: .7rem; }
+  .caja input[type=number], .caja input[type=time], .caja input[type=text] {
+    font-size: 1.1rem; padding: .55rem; border-radius: 8px; border: 1px solid #444; background: #222; color: #eee; }
+  .caja input[type=text] { width: 100%; }
+  #aReloj { margin: .6rem 0 .1rem; font-size: 4rem; font-size: clamp(3rem, 16vw, 5.5rem); font-weight: 800; line-height: 1;
+            font-variant-numeric: tabular-nums; text-align: center; }
+  #aReloj.pasado { color: #ff3b3b; }
+  #aRelojNota { text-align: center; color: #999; min-height: 1.3em; }
+  .botones { display: flex; margin-top: .7rem; }
+  .botones button { flex: 1; margin-right: .5rem; }
+  .botones button:last-child { margin-right: 0; }
+  .caja button { font-size: 1.05rem; padding: .75rem .6rem; border-radius: 8px; border: 1px solid #555;
+                 background: #2a2a2a; color: #eee; cursor: pointer; }
+  .caja button.principal { background: #1a7f37; border-color: #1a7f37; }
+  .caja button.alerta { background: #b71c1c; border-color: #b71c1c; }
+  .caja button.secundario { font-size: .95rem; padding: .55rem .5rem; }
+  #cajaMensaje.aviso { animation: avisoCaja 1.6s ease-out 2; }
+  @keyframes avisoCaja { 0%, 100% { background: #1c1c1c; } 15% { background: #7a1010; } }
+  .caja button:disabled { opacity: .4; cursor: default; }
+  .contador { text-align: right; color: #888; font-size: .85rem; margin-top: .2rem; }
+  #aMensajeActual { margin-top: .7rem; padding: .7rem; border-radius: 8px; background: #0d3b66; }
+  details.ajustes { margin-top: 1rem; background: #181818; border-radius: 12px; padding: .7rem 1rem; color: #aaa; }
+  details.ajustes summary { cursor: pointer; font-size: .95rem; }
+  .ajuste { display: flex; align-items: center; justify-content: space-between; margin-top: .6rem; }
+  .ajuste span.nombre { font-size: .95rem; }
+  .ajuste .grupo button { font-size: .95rem; padding: .35rem .7rem; margin-left: .3rem; border-radius: 6px;
+                          border: 1px solid #555; background: #2a2a2a; color: #eee; cursor: pointer; min-width: 2.6rem; }
+
+  /* ================= Comunes ================= */
+  #bloqueo { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 20; background: #111; display: flex;
+             align-items: center; justify-content: center; text-align: center; padding: 2rem; }
+  #bloqueo h1 { font-size: 1.8rem; font-size: clamp(1.6rem, 5vw, 3rem); margin: 0 0 1rem; }
+  #bloqueo p { font-size: 1.2rem; color: #bbb; }
+  #bloqueoCodigo { font-size: 4.5rem !important; font-size: clamp(3rem, 14vw, 8rem) !important;
+                   font-weight: 800; letter-spacing: .15em; color: #ffd54a !important; margin: 1rem 0 0; }
+  #errorJS { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: #900; color: #fff;
+             padding: .4rem .8rem; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<div id="conexion" hidden>Sin conexión con la PC del anfitrión. Reconectando…</div>
+
+<!-- ================= Vista ORADOR (solo ve) ================= -->
+<div id="vistaOrador" hidden>
+  <!-- Datos y ajustes: ocultos; se muestran manteniendo apretada la pantalla 2 segundos -->
+  <div id="barraOrador">
+    <span class="barraGrupo"><span class="codigoDisp" title="Código de este dispositivo"></span><span class="pantallaOk" title="La pantalla se mantiene encendida" hidden>☀</span><span id="resumen">—</span><span id="avisoReunion"></span></span>
+    <span class="barraGrupo">
+      <span class="etiqueta">Letra</span>
+      <button type="button" id="menos" title="Letra más chica">A−</button>
+      <button type="button" id="mas" title="Letra más grande">A+</button>
+      <span class="etiqueta">Reloj</span>
+      <button type="button" id="cronoMenos" title="Reloj más chico">−</button>
+      <button type="button" id="cronoMas" title="Reloj más grande">+</button>
+      <a id="enlaceCert" href="/certificado" title="Quitar el aviso &quot;No seguro&quot;" hidden>Certificado</a>
+    </span>
+  </div>
+  <div id="oradorCuerpo">
+    <section id="participantes">
+      <ul id="lista"></ul>
+      <div id="vacio" hidden>Esperando la reunión…</div>
+    </section>
+    <aside id="lateral">
+      <div id="crono" class="pausa">
+        <div id="reloj">00:00</div>
+        <div id="cronoEstado">detenido</div>
+      </div>
+      <div id="mensaje" hidden></div>
+    </aside>
+  </div>
+  <div id="mensajeFlotante" hidden>
+    <div class="etiqueta">Mensaje</div>
+    <div class="texto" id="mensajeFlotanteTexto"></div>
+    <div class="progreso" id="mensajeFlotanteProgreso"></div>
+  </div>
+  <div id="destello"></div>
+</div>
+
+<!-- ================= Vista ASISTENTE (maneja cronómetro y mensajes) ================= -->
+<div id="vistaAsistente" hidden>
+  <div class="cabecera">
+    <span><span class="codigoDisp" title="Código de este dispositivo"></span><span class="pantallaOk" title="La pantalla se mantiene encendida" hidden>☀</span><b>Asistente</b></span>
+    <span id="aResumen">—</span>
+  </div>
+
+  <div class="caja">
+    <h2>Cronómetro</h2>
+    <div class="modos">
+      <label><input type="radio" name="modo" value="asc" checked> Cronómetro</label>
+      <label><input type="radio" name="modo" value="reg"> Regresiva</label>
+      <label><input type="radio" name="modo" value="hora"> Hora de fin</label>
+    </div>
+    <div class="campo" id="cfgReg" hidden><label>Minutos <input type="number" id="minutos" min="1" max="1440" step="1" value="10"></label></div>
+    <div class="campo" id="cfgHora" hidden><label>Terminar a las <input type="time" id="horaFin"></label></div>
+    <div id="aReloj">00:00</div>
+    <div id="aRelojNota"></div>
+    <div class="botones">
+      <button type="button" class="principal control" id="cronoIniciar">▶ Iniciar</button>
+      <button type="button" class="control" id="cronoParar">⏸ Parar</button>
+      <button type="button" class="control" id="cronoReiniciar">↺ Reiniciar</button>
+    </div>
+  </div>
+
+  <form class="caja" id="formMensaje">
+    <div id="cajaMensaje">
+    <h2>Mensaje al orador</h2>
+    <input type="text" id="textoMensaje" maxlength="128" autocomplete="off" placeholder="Ej.: Quedan 5 minutos">
+    <div class="contador"><span id="cuenta">0</span>/128</div>
+    <div class="botones"><button type="submit" class="principal control">Enviar (se destaca 10 s)</button></div>
+    <div id="aMensajeActual" hidden></div>
+    <div class="botones">
+      <button type="button" class="control secundario" id="destacarMensaje">⭐ Destacar de nuevo</button>
+      <button type="button" class="control secundario" id="quitarMensaje">Quitar</button>
+      <button type="button" class="control secundario alerta" id="llamarAtencion">🔴 Llamar la atención</button>
+    </div>
+    </div>
+  </form>
+
+  <details class="ajustes">
+    <summary>Ajustes de la pantalla del orador</summary>
+    <div class="ajuste"><span class="nombre">Letra de la lista</span>
+      <span class="grupo"><button type="button" class="control" id="aMenos">A−</button><button type="button" class="control" id="aNormal" title="Volver a 100%"><span id="aEscala">100%</span></button><button type="button" class="control" id="aMas">A+</button></span></div>
+    <div class="ajuste"><span class="nombre">Tamaño del cronómetro</span>
+      <span class="grupo"><button type="button" class="control" id="acMenos">−</button><button type="button" class="control" id="acNormal" title="Volver a 100%"><span id="aEscalaCrono">100%</span></button><button type="button" class="control" id="acMas">+</button></span></div>
+  </details>
+</div>
+
+<!-- Conectando / esperando aprobación / rechazado -->
+<div id="bloqueo">
+  <div>
+    <h1 id="bloqueoTitulo">Conectando…</h1>
+    <p id="bloqueoTexto"></p>
+    <p id="bloqueoCodigo"></p>
+  </div>
+</div>
+
+<!-- Video mudo de 2 s en bucle: mantiene la pantalla encendida en navegadores sin "Wake Lock" -->
+<video id="despierto" muted loop playsinline src="data:video/mp4;base64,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bWFfbWU9MSB0cmVsbGlzPTEgOHg4ZGN0PTAgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9LTQgdGhyZWFkcz0xIGxvb2thaGVhZF90aHJlYWRzPTEgc2xpY2VkX3RocmVhZHM9MCBucj0wIGRlY2ltYXRlPTEgaW50ZXJsYWNlZD0wIGJsdXJheV9jb21wYXQ9MCBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MCB3ZWlnaHRwPTAga2V5aW50PTI1MCBrZXlpbnRfbWluPTEgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD00MCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjIwAIAAAAAPZYiEBfOf//8PRQABV5+AARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcAAAAHQZo4C+c6gAEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAH"></video>
+<div id="avisoPantalla" hidden>Tocá la pantalla una vez para que no se apague</div>
+
+<div id="errorJS" hidden></div>
+
+<!-- Compatibilidad y diagnóstico: va aparte y en sintaxis antigua, para que funcione aunque
+     el navegador no entienda el resto. Los errores se ven en pantalla y llegan al registro. -->
+<script>
+if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { var s = String(this); while (s.length < n) s = (c || ' ') + s; return s; };
+if (!Element.prototype.append) Element.prototype.append = function () { for (var i = 0; i < arguments.length; i++) { var a = arguments[i]; this.appendChild(typeof a === 'string' ? document.createTextNode(a) : a); } };
+if (!Element.prototype.replaceChildren) Element.prototype.replaceChildren = function () { while (this.firstChild) this.removeChild(this.firstChild); Element.prototype.append.apply(this, arguments); };
+window.diag = function (t) { try { var x = new XMLHttpRequest(); x.open('POST', '/diag', true); x.send('[' + (window.codigoDisp || '?') + '] ' + String(t).slice(0, 480)); } catch (e) {} };
+window.onerror = function (msg, src, linea) {
+  var d = document.getElementById('errorJS'); if (d) { d.textContent = 'Error: ' + msg; d.hidden = false; }
+  window.diag('ERROR JS: ' + msg + ' (línea ' + linea + ')');
+};
+</script>
+<script>
+const $ = id => document.getElementById(id);
+
+// ==================================================================
+// Identidad de este dispositivo: un identificador secreto al azar guardado en este
+// navegador. El anfitrión lo aprueba una vez y le asigna un rol (orador o asistente).
+// ==================================================================
+function idDispositivo() {
+  let id = localStorage.getItem('orador_dispositivo');
+  if (!/^[a-f0-9]{64}$/.test(id || '')) {
+    id = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem('orador_dispositivo', id);
+  }
+  return id;
+}
+function nombreDispositivo() {
+  const ua = navigator.userAgent;
+  const so = /iPad/.test(ua) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android'
+    : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Dispositivo';
+  const nav = /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox'
+    : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'navegador';
+  return `${so} · ${nav}`;
+}
+diag(`página cargada · id ${idDispositivo().slice(0, 6)} · ${navigator.userAgent}`);
+
+// ==================================================================
+// Vistas: el SERVIDOR decide el rol y la página solo muestra la vista que corresponde,
+// sin recargar. Mientras no hay rol se ve la pantalla de "Conectando / Esperando".
+// ==================================================================
+let rol = null;
+function mostrarVista(nuevoRol) {
+  rol = nuevoRol;
+  document.body.className = rol;
+  $('vistaOrador').hidden = rol !== 'orador';
+  $('vistaAsistente').hidden = rol !== 'asistente';
+  $('bloqueo').hidden = true;
+  document.title = rol === 'asistente' ? 'Asistente · Zoom → Orador' : 'Pantalla del orador';
+  mantenerEncendida();
+}
+function bloquear(titulo, texto, codigo) {
+  $('bloqueoTitulo').textContent = titulo;
+  $('bloqueoTexto').textContent = texto || '';
+  $('bloqueoCodigo').textContent = codigo || '';
+  $('bloqueo').hidden = false;
+}
+
+// ==================================================================
+// Cronómetro (misma lógica en el puente). Modos: 'asc' hacia adelante, 'reg' regresiva,
+// 'hora' regresiva hasta una hora. Al pasarse muestra el exceso en rojo (+mm:ss).
+// Se cuenta localmente a partir del tiempo transcurrido que manda el servidor.
+// ==================================================================
+const mmss = ms => {
+  const s = Math.floor(ms / 1000);
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+};
+function leerCrono(c, recibido) {
+  if (!c) return { texto: '00:00', pasado: false, excedido: 0 };
+  const dt = performance.now() - recibido;
+  const t = c.corriendo ? c.transcurrido + dt : c.transcurrido;
+  if (c.modo === 'asc') return { texto: mmss(t), pasado: false, excedido: 0 };
+  let restante;
+  if (c.modo === 'hora' && !c.corriendo && c.transcurrido === 0) {
+    if (c.falta == null) return { texto: '--:--', pasado: false, excedido: 0 };
+    restante = c.falta - dt;
+  } else {
+    restante = c.duracion - t;
+  }
+  if (restante > 0) return { texto: mmss(Math.ceil(restante / 1000) * 1000), pasado: false, excedido: 0 };
+  return { texto: '+' + mmss(-restante), pasado: true, excedido: -restante };
+}
+const notaCrono = (c, l) => !c ? '' : (c.corriendo ? 'En marcha' : (c.transcurrido ? 'En pausa' : 'Detenido'))
+  + (c.modo === 'hora' && c.hora ? ` · termina a las ${c.hora}` : '') + (l.pasado ? ' · tiempo excedido' : '');
+
+let crono = null, cronoRecibido = 0, ultimoTramo = -1;
+function destellar() {
+  $('destello').classList.remove('activo');
+  void $('destello').offsetWidth;
+  $('destello').classList.add('activo');
+}
+setInterval(() => {
+  const l = leerCrono(crono, cronoRecibido);
+  const c = crono || {};
+  if (rol === 'orador') {
+    $('reloj').textContent = l.texto;
+    $('crono').classList.toggle('pasado', l.pasado);
+    $('crono').classList.toggle('pausa', !c.corriendo);
+    const fin = c.modo === 'hora' && c.hora ? `fin ${c.hora}` : '';
+    $('cronoEstado').textContent = l.pasado ? 'tiempo excedido' : !c.corriendo ? (c.transcurrido ? 'en pausa' : (fin || 'detenido')) : fin;
+    // Destello rojo al llegar a 0 y cada 30 s de exceso (con el cronómetro en marcha)
+    if (l.pasado && c.corriendo) {
+      const tramo = Math.floor(l.excedido / 30000);
+      if (tramo > ultimoTramo) { ultimoTramo = tramo; destellar(); }
+    } else if (!l.pasado) {
+      ultimoTramo = -1;
+    }
+  } else if (rol === 'asistente') {
+    $('aReloj').textContent = l.texto;
+    $('aReloj').classList.toggle('pasado', l.pasado);
+    $('aRelojNota').textContent = notaCrono(crono, l);
+  }
+}, 250);
+
+// ==================================================================
+// Vista ORADOR: lista de participantes y mensaje
+// ==================================================================
+function fila(p, prefijo, clase) {
+  const li = document.createElement('li');
+  li.className = clase;
+  const orden = document.createElement('span');
+  orden.className = 'orden';
+  orden.textContent = prefijo;
+  const nombre = document.createElement('span');
+  nombre.className = 'nombre';
+  nombre.textContent = p.nombre; // texto: los nombres nunca se interpretan como HTML
+  li.append(orden, nombre);
+  // Micrófono: 🎤 abierto (verde) · 🔇 cerrado · nada si no conectó audio
+  if (p.mic === 'abierto' || p.mic === 'cerrado') {
+    const mic = document.createElement('span');
+    mic.className = 'mic ' + p.mic;
+    mic.textContent = p.mic === 'abierto' ? '🎤' : '🔇';
+    mic.title = p.mic === 'abierto' ? 'Micrófono abierto' : 'Micrófono cerrado';
+    li.append(mic);
+  }
+  if (p.reaccion) {
+    const r = document.createElement('span');
+    r.className = 'reaccion';
+    r.textContent = '● reacción';
+    li.append(r);
+  }
+  return li;
+}
+let manosVistas = ','; // ids con la mano levantada en la actualización anterior
+function mostrarLista(conectado, participantes) {
+  $('avisoReunion').textContent = conectado ? '' : 'Reunión no conectada';
+  $('vacio').hidden = participantes.length > 0;
+  // Arriba: manos levantadas (en orden de llegada) y otras reacciones. Abajo: el resto, alfabético.
+  const porNombre = (a, b) => a.nombre.localeCompare(b.nombre, 'es');
+  const conMano = participantes.filter(p => p.mano).sort((a, b) => a.manoDesde - b.manoDesde);
+  const conReaccion = participantes.filter(p => !p.mano && p.reaccion).sort(porNombre);
+  const resto = participantes.filter(p => !p.mano && !p.reaccion).sort(porNombre);
+  $('resumen').textContent = `${participantes.length} conectados · ✋ ${conMano.length}`;
+  // Si alguien levanta la mano y la lista estaba desplazada hacia abajo, volver arriba para verlo
+  const manosAhora = conMano.map(p => p.id).join(',');
+  const hayManoNueva = conMano.some(p => manosVistas.indexOf(',' + p.id + ',') < 0);
+  if (hayManoNueva && $('participantes').scrollTop > 0) $('participantes').scrollTop = 0;
+  manosVistas = ',' + manosAhora + ',';
+  $('lista').replaceChildren.apply($('lista'), [].concat(
+    conMano.map((p, i) => fila(p, `${i + 1}. ✋ `, 'destacado')),
+    conReaccion.map(p => fila(p, '', 'destacado')),
+    resto.map(p => fila(p, '', ''))
+  ));
+}
+// ultimoMensaje: undefined hasta el primer estado (así, al abrir la página, el mensaje que ya
+// estaba NO se destaca); después, cualquier mensaje con id distinto es nuevo y se destaca.
+let ultimoMensaje, mensajeActual = null;
+function mostrarMensaje(m) {
+  mensajeActual = m;
+  $('mensaje').hidden = !m;
+  const primeraVez = ultimoMensaje === undefined;
+  if (!m) { ultimoMensaje = null; retraer(true); return; }
+  $('mensaje').textContent = m.texto;
+  if (!primeraVez && m.id !== ultimoMensaje) destacar(); // mensaje NUEVO: se destaca
+  ultimoMensaje = m.id;
+}
+
+// Mensaje destacado: un cuadro flotante grande durante 10 s, dejando ver solo las dos primeras
+// filas de la lista; después se retrae hacia su lugar normal (al costado del cronómetro).
+let temporizadorDestacado = null;
+function destacar() {
+  if (rol !== 'orador' || !mensajeActual) return;
+  const f = $('mensajeFlotante');
+  clearTimeout(temporizadorDestacado);
+  f.classList.remove('retrayendo');
+  f.style.top = f.style.left = f.style.right = f.style.bottom = '';
+  // Arriba del cuadro quedan visibles las dos primeras filas de la lista
+  const filas = $('lista').children;
+  const tope = filas.length >= 2 ? filas[1].getBoundingClientRect().bottom : (filas.length ? filas[0].getBoundingClientRect().bottom : 0);
+  f.style.top = Math.min(Math.max(tope + 12, window.innerHeight * 0.12), window.innerHeight * 0.45) + 'px';
+  $('mensajeFlotanteTexto').textContent = mensajeActual.texto;
+  f.hidden = false;
+  // Reiniciar animaciones (aparición y barra de tiempo)
+  f.style.animation = 'none'; void f.offsetWidth; f.style.animation = '';
+  const barra = $('mensajeFlotanteProgreso');
+  barra.style.animation = 'none'; void barra.offsetWidth; barra.style.animation = 'vaciar 10s linear forwards';
+  temporizadorDestacado = setTimeout(() => retraer(false), 10000);
+}
+function retraer(inmediato) {
+  const f = $('mensajeFlotante');
+  clearTimeout(temporizadorDestacado);
+  if (f.hidden) return;
+  if (inmediato || $('mensaje').hidden) { f.hidden = true; return; }
+  // Se encoge hacia el lugar del mensaje normal y se desvanece
+  const d = $('mensaje').getBoundingClientRect();
+  f.style.top = d.top + 'px'; f.style.left = d.left + 'px';
+  f.style.right = (window.innerWidth - d.right) + 'px'; f.style.bottom = (window.innerHeight - d.bottom) + 'px';
+  f.classList.add('retrayendo');
+  temporizadorDestacado = setTimeout(() => { f.hidden = true; f.classList.remove('retrayendo'); }, 650);
+}
+// Tocar el cuadro lo retrae antes de tiempo
+$('mensajeFlotante').addEventListener('click', () => retraer(false));
+
+// Tamaño de letra del orador: es un valor COMPARTIDO que guarda el servidor. Lo cambian el
+// orador, los asistentes y el puente, y todas las pantallas del orador lo reflejan juntas.
+function aplicarEscala(valor, valorCrono) {
+  document.documentElement.style.setProperty('--escala', valor);
+  document.documentElement.style.setProperty('--escalaCrono', valorCrono);
+  $('aEscala').textContent = Math.round(valor * 100) + '%';
+  $('aEscalaCrono').textContent = Math.round(valorCrono * 100) + '%';
+}
+$('cronoMas').onclick = () => enviar({ tipo: 'escala', que: 'crono', accion: 'mas' });
+$('cronoMenos').onclick = () => enviar({ tipo: 'escala', que: 'crono', accion: 'menos' });
+$('acMas').onclick = () => enviar({ tipo: 'escala', que: 'crono', accion: 'mas' });
+$('acMenos').onclick = () => enviar({ tipo: 'escala', que: 'crono', accion: 'menos' });
+$('acNormal').onclick = () => enviar({ tipo: 'escala', que: 'crono', accion: 'normal' });
+$('destacarMensaje').onclick = () => enviar({ tipo: 'destacar' });
+$('mas').onclick = () => enviar({ tipo: 'escala', accion: 'mas' });
+$('menos').onclick = () => enviar({ tipo: 'escala', accion: 'menos' });
+$('aMas').onclick = () => enviar({ tipo: 'escala', accion: 'mas' });
+$('aMenos').onclick = () => enviar({ tipo: 'escala', accion: 'menos' });
+$('aNormal').onclick = () => enviar({ tipo: 'escala', accion: 'normal' });
+$('enlaceCert').hidden = location.protocol !== 'https:';
+
+let temporizadorBarra = null, temporizadorPresion = null;
+function mostrarBarra() {
+  $('barraOrador').classList.add('visible');
+  clearTimeout(temporizadorBarra);
+  temporizadorBarra = setTimeout(() => $('barraOrador').classList.remove('visible'), 20000);
+}
+function empezarPresion(e) {
+  if (rol !== 'orador' || (e.target && e.target.closest && e.target.closest('#barraOrador'))) return;
+  clearTimeout(temporizadorPresion);
+  temporizadorPresion = setTimeout(mostrarBarra, 2000);
+}
+function cancelarPresion() { clearTimeout(temporizadorPresion); }
+$('vistaOrador').addEventListener('touchstart', empezarPresion, { passive: true });
+$('vistaOrador').addEventListener('mousedown', empezarPresion);
+['touchend', 'touchcancel', 'touchmove', 'mouseup', 'mouseleave'].forEach(ev => $('vistaOrador').addEventListener(ev, cancelarPresion));
+// Usar los botones de la barra la mantiene visible otros 20 s
+$('barraOrador').addEventListener('click', mostrarBarra);
+
+// ==================================================================
+// Vista ASISTENTE: controles del cronómetro y de mensajes
+// ==================================================================
+const modoElegido = () => document.querySelector('input[name="modo"]:checked').value;
+function mostrarCamposModo() {
+  $('cfgReg').hidden = modoElegido() !== 'reg';
+  $('cfgHora').hidden = modoElegido() !== 'hora';
+}
+function sincronizarModo(c) {
+  document.querySelector(`input[name="modo"][value="${c.modo}"]`).checked = true;
+  if (c.modo === 'reg' && document.activeElement !== $('minutos')) $('minutos').value = Math.round(c.duracion / 60000);
+  if (c.hora && document.activeElement !== $('horaFin')) $('horaFin').value = c.hora;
+  mostrarCamposModo();
+}
+function configurarCrono() {
+  mostrarCamposModo();
+  enviar({ tipo: 'crono', accion: 'configurar', modo: modoElegido(), minutos: $('minutos').value, hora: $('horaFin').value });
+}
+Array.prototype.forEach.call(document.querySelectorAll('input[name="modo"]'), r => { r.onchange = configurarCrono; });
+$('minutos').onchange = configurarCrono;
+$('horaFin').onchange = configurarCrono;
+$('cronoIniciar').onclick = () => {
+  if (modoElegido() === 'hora' && !$('horaFin').value) return alert('Poné la hora de finalización antes de iniciar.');
+  enviar({ tipo: 'crono', accion: 'iniciar' });
+};
+$('cronoParar').onclick = () => enviar({ tipo: 'crono', accion: 'parar' });
+$('cronoReiniciar').onclick = () => enviar({ tipo: 'crono', accion: 'reiniciar' });
+$('textoMensaje').oninput = () => { $('cuenta').textContent = $('textoMensaje').value.length; };
+$('formMensaje').onsubmit = e => {
+  e.preventDefault();
+  const texto = $('textoMensaje').value.trim();
+  if (!texto) return;
+  if (enviar({ tipo: 'mensaje', texto })) { $('textoMensaje').value = ''; $('cuenta').textContent = '0'; }
+};
+$('quitarMensaje').onclick = () => enviar({ tipo: 'borrarMensaje' });
+$('llamarAtencion').onclick = () => enviar({ tipo: 'alerta' });
+
+// Llamada de atención: la pantalla entera destella en rojo varias veces
+function llamarAtencion() {
+  $('destello').classList.remove('activo', 'llamada');
+  void $('destello').offsetWidth;
+  $('destello').classList.add('llamada');
+}
+
+// Los botones solo funcionan con conexión: si no hay, se deshabilitan (nada se pierde en silencio)
+function habilitarControles(si) {
+  Array.prototype.forEach.call(document.querySelectorAll('#vistaAsistente .control'), b => { b.disabled = !si; });
+}
+
+// ==================================================================
+// Estado recibido del servidor (una sola fuente de verdad para todos)
+// ==================================================================
+function aplicarEstado(m) {
+  crono = m.crono; cronoRecibido = performance.now();
+  aplicarEscala(m.escala || 1, m.escalaCrono || 1);
+  const participantes = m.participantes || [];
+  if (rol === 'orador') {
+    mostrarLista(m.conectado, participantes);
+    mostrarMensaje(m.mensaje);
+  } else if (rol === 'asistente') {
+    sincronizarModo(m.crono);
+    $('aMensajeActual').hidden = !m.mensaje;
+    $('aMensajeActual').textContent = m.mensaje ? 'Mostrando: ' + m.mensaje.texto : '';
+    const manos = participantes.filter(p => p.mano).length;
+    $('aResumen').textContent = m.conectado ? `${participantes.length} en la reunión · ✋ ${manos}` : 'reunión no conectada';
+  }
+}
+
+// ==================================================================
+// Conexión en vivo con la PC del anfitrión
+//  - Una sola conexión a la vez.
+//  - Latido en los dos sentidos cada 5 s (algunos teléfonos cortan las conexiones en las que
+//    ellos no envían nada). Si pasan 12 s sin noticias del servidor, la conexión se da por
+//    muerta, se abandona SIN esperar (cerrarla "bien" puede tardar un minuto) y se abre otra.
+//  - Al volver la pestaña a primer plano (Android congela las pestañas de fondo),
+//    se comprueba la conexión y se reconecta en el acto si hace falta.
+// ==================================================================
+let ws = null, detenido = false, version = null, ultimoMensajeWs = 0, reintento = null, recibioEstado = false;
+
+function enviar(obj) {
+  if (ws && ws.readyState === 1 && rol) { ws.send(JSON.stringify(obj)); return true; }
+  diag(`no se pudo enviar ${obj.tipo}: sin conexión`);
+  return false;
+}
+function sinConexion(si) {
+  $('conexion').hidden = !si || detenido;
+  habilitarControles(!si);
+}
+function programarReconexion(ms) {
+  if (detenido || reintento) return;
+  reintento = setTimeout(() => { reintento = null; conectar(); }, ms);
+}
+function conectar() {
+  if (detenido) return;
+  if (ws && (ws.readyState === 0 || ws.readyState === 1)) return; // ya hay una conexión viva o abriéndose
+  let nuevo;
+  try {
+    nuevo = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  } catch (err) {
+    diag('no se pudo crear la conexión: ' + err.message);
+    return programarReconexion(3000);
+  }
+  ws = nuevo;
+  ultimoMensajeWs = Date.now();
+  nuevo.onopen = () => {
+    if (ws !== nuevo) return;
+    ultimoMensajeWs = Date.now();
+    diag('conexión abierta');
+    // La vista que pide la página solo cuenta en la propia PC del anfitrión (pruebas);
+    // en la red, el rol lo decide el servidor según lo que aprobó el anfitrión.
+    nuevo.send(JSON.stringify({ tipo: 'hola', vista: location.pathname === '/asistente' ? 'asistente' : 'orador',
+      id: idDispositivo(), nombre: nombreDispositivo() }));
+  };
+  nuevo.onmessage = e => {
+    if (ws !== nuevo) return;
+    ultimoMensajeWs = Date.now();
+    const m = JSON.parse(e.data);
+    if (m.tipo === 'ping') return;
+    // Código del dispositivo (llega con "pendiente" y con "rol"): se muestra arriba y va en el diagnóstico
+    if (m.codigo) {
+      window.codigoDisp = m.codigo;
+      Array.prototype.forEach.call(document.querySelectorAll('.codigoDisp'), x => { x.textContent = m.codigo; });
+    }
+    if (m.tipo !== 'estado' || !recibioEstado) diag('recibe ' + m.tipo + (m.rol ? ' ' + m.rol : ''));
+    if (m.tipo === 'version') {           // el programa se reinició o actualizó: recargar
+      if (version && version !== m.v) location.reload();
+      version = m.v;
+      return;
+    }
+    if (m.tipo === 'rol') { mostrarVista(m.rol); sinConexion(false); return; }
+    if (m.tipo === 'pendiente') {
+      return bloquear('Esperando aprobación',
+        'El anfitrión tiene que aceptar este dispositivo en su PC. Verificá que vea este mismo código:', m.codigo);
+    }
+    if (m.tipo === 'rechazado') { detenido = true; return bloquear('Dispositivo rechazado', 'El anfitrión no aceptó este dispositivo.'); }
+    if (m.tipo === 'revocado') { detenido = true; return bloquear('Dispositivo quitado', 'El anfitrión quitó este dispositivo. Recargá la página para volver a pedir acceso.'); }
+    if (m.tipo === 'alerta') {
+      if (rol === 'orador') llamarAtencion();
+      else if (rol === 'asistente') { // aviso discreto: destella solo el recuadro del botón
+        $('cajaMensaje').classList.remove('aviso'); void $('cajaMensaje').offsetWidth; $('cajaMensaje').classList.add('aviso');
+      }
+      return;
+    }
+    if (m.tipo === 'destacar') { destacar(); return; }
+    if (m.tipo === 'estado') { recibioEstado = true; aplicarEstado(m); }
+  };
+  nuevo.onerror = () => diag('error en la conexión en vivo');
+  nuevo.onclose = e => {
+    diag(`conexión cerrada (código ${e.code})`);
+    if (ws !== nuevo) return;
+    ws = null;
+    if (detenido) return;
+    sinConexion(true);
+    if (!rol) bloquear('Conectando…', 'Buscando la PC del anfitrión.');
+    programarReconexion(1500);
+  };
+}
+
+// Abandona la conexión actual sin esperar su cierre y abre otra enseguida
+function abandonarConexion(motivo) {
+  diag(motivo);
+  const viejo = ws;
+  ws = null;
+  if (viejo) { viejo.onopen = viejo.onmessage = viejo.onerror = viejo.onclose = null; try { viejo.close(); } catch (e) {} }
+  sinConexion(true);
+  clearTimeout(reintento); reintento = null;
+  conectar();
+}
+
+// Vigilancia: reconecta si la conexión se cayó, quedó muda o no termina de abrirse
+setInterval(() => {
+  if (detenido) return;
+  const silencio = Date.now() - ultimoMensajeWs;
+  if (ws && ws.readyState === 1 && silencio > 12000) abandonarConexion('sin noticias del servidor hace 12 s: conexión muerta, se abre otra');
+  else if (ws && ws.readyState === 0 && silencio > 10000) abandonarConexion('la conexión no termina de abrirse: se reintenta');
+  else if (!ws) conectar();
+}, 2000);
+
+// Latido de la página hacia el servidor
+setInterval(() => { if (ws && ws.readyState === 1 && rol) ws.send('{"tipo":"latido"}'); }, 5000);
+
+// Al volver a primer plano (o recuperar la red), comprobar la conexión enseguida
+function alVolver() {
+  if (document.visibilityState !== 'visible') return;
+  mantenerEncendida();
+  if (!ws || ws.readyState > 1) { clearTimeout(reintento); reintento = null; conectar(); }
+}
+document.addEventListener('visibilitychange', () => { diag('pestaña ' + (document.visibilityState === 'visible' ? 'visible' : 'oculta (pantalla apagada o en segundo plano)')); alVolver(); });
+window.addEventListener('offline', () => diag('el teléfono perdió la red'));
+document.addEventListener('freeze', () => diag('el navegador congeló la pestaña'));
+window.addEventListener('pageshow', alVolver);
+window.addEventListener('online', () => { diag('el teléfono recuperó la red'); alVolver(); });
+window.addEventListener('focus', alVolver);
+
+conectar();
+
+// ==================================================================
+// Mantener la pantalla encendida (orador y asistente)
+//  1. Wake Lock del navegador: se pide al entrar, y otra vez cada vez que el sistema lo
+//     suelta (cortina de notificaciones, otra app, ahorro de batería…). Además se revisa
+//     cada 15 s por si se perdió sin aviso.
+//  2. Respaldo: con el primer toque en la pantalla arranca un video mudo e invisible en
+//     bucle, que también evita que se apague (sirve si el navegador niega el Wake Lock).
+// ==================================================================
+let bloqueoPantalla = null, pidiendoBloqueo = false, videoActivo = false;
+function indicarPantalla() {
+  const ok = (bloqueoPantalla && !bloqueoPantalla.released) || videoActivo;
+  Array.prototype.forEach.call(document.querySelectorAll('.pantallaOk'), x => { x.hidden = !ok; });
+  $('avisoPantalla').hidden = ok || !rol;
+}
+function mantenerEncendida() {
+  if (!rol || document.visibilityState !== 'visible') return;
+  if (!('wakeLock' in navigator)) return indicarPantalla();
+  if ((bloqueoPantalla && !bloqueoPantalla.released) || pidiendoBloqueo) return;
+  pidiendoBloqueo = true;
+  navigator.wakeLock.request('screen').then(b => {
+    pidiendoBloqueo = false;
+    bloqueoPantalla = b;
+    diag('pantalla: se mantiene encendida (Wake Lock)');
+    b.addEventListener('release', () => {
+      diag('pantalla: el sistema soltó el Wake Lock, se vuelve a pedir');
+      indicarPantalla();
+      setTimeout(mantenerEncendida, 500);
+    });
+    indicarPantalla();
+  }).catch(e => {
+    pidiendoBloqueo = false;
+    diag('pantalla: Wake Lock negado (' + e.name + '), se usa el respaldo (tocar la pantalla)');
+    indicarPantalla();
+  });
+}
+setInterval(mantenerEncendida, 15000);
+
+function arrancarVideo() {
+  if (videoActivo) return;
+  const p = $('despierto').play();
+  const listo = () => { videoActivo = true; diag('pantalla: respaldo de video activo'); indicarPantalla(); };
+  if (p && p.then) p.then(listo).catch(e => diag('pantalla: el video de respaldo no arrancó (' + e.name + ')'));
+  else listo();
+}
+// Cualquier toque en la pantalla arranca el respaldo (los navegadores exigen un toque para reproducir)
+document.addEventListener('click', arrancarVideo);
+document.addEventListener('touchend', arrancarVideo);
+</script>
+</body>
+</html>

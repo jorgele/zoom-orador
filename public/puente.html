@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Zoom → Orador</title>
+<style>
+  :root { color-scheme: light; --borde: #e3e6ea; --suave: #f6f7f9; --texto2: #5b6470; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { font-family: system-ui, sans-serif; margin: 0; background: #eef1f4; color: #1d232b; }
+  .contenedor { max-width: 62rem; margin: 0 auto; padding: 1rem 1.2rem 3rem; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid #c9ced6; background: #fff;
+           padding: .55rem 1rem; }
+  button:hover { filter: brightness(.97); }
+  input { font: inherit; padding: .55rem .7rem; border: 1px solid #c9ced6; border-radius: 8px; width: 100%; }
+  label { display: block; font-size: .9rem; color: var(--texto2); }
+  .ayuda { color: var(--texto2); font-size: .88rem; }
+  code { word-break: break-all; font-size: .8rem; }
+
+  /* Barra superior: título, estado de Zoom y salir */
+  .barra { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; margin-bottom: .8rem; }
+  .barra h1 { font-size: 1.25rem; margin: 0 auto 0 0; }
+  #estado { font-size: .92rem; padding: .35rem .8rem; border-radius: 999px; background: #fff; border: 1px solid var(--borde); }
+  #enReunionCtrl { margin: 0; }
+  #salir { padding: .35rem .8rem; font-size: .9rem; }
+
+  .tarjeta { background: #fff; border: 1px solid var(--borde); border-radius: 14px; padding: 1rem 1.1rem;
+             box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+  .tarjeta h2 { margin: 0 0 .7rem; font-size: 1rem; color: #3a434e; }
+  .principal { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; }
+  @media (max-width: 760px) { .principal { grid-template-columns: 1fr; } }
+
+  /* Conectar a la reunión (solo cuando no hay conexión) */
+  #formReunion { display: grid; grid-template-columns: 1.4fr 1.3fr 1fr 1.2fr auto; gap: .6rem; align-items: end; }
+  select { font: inherit; padding: .55rem .7rem; border: 1px solid #c9ced6; border-radius: 8px; width: 100%; background: #fff; }
+  #formReunion .enlace { grid-column: 1 / -1; justify-self: start; }
+  @media (max-width: 760px) { #formReunion { grid-template-columns: 1fr; } }
+  .boton-principal { background: #1a7f37; border-color: #1a7f37; color: #fff; font-weight: 600; }
+  .enlace { background: none; border: none; color: #0b62c4; padding: 0; text-decoration: underline; font-size: .88rem; }
+
+  /* Cronómetro */
+  .modos { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+  .modos label { display: inline-flex; align-items: center; gap: .3rem; font-size: .95rem; color: inherit; }
+  .modos input { width: auto; }
+  #cfgReg, #cfgHora { margin-top: .6rem; }
+  #cfgReg input, #cfgHora input { width: 8rem; display: inline-block; margin-left: .4rem; }
+  .reloj { font-size: 3rem; font-weight: 800; font-variant-numeric: tabular-nums; margin: .6rem 0 0; line-height: 1; }
+  .reloj.pasado { color: #c62828; }
+  .fila { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .7rem; }
+  .fila.llena button { flex: 1; }
+
+  /* Mensaje */
+  .contador { color: var(--texto2); font-size: .8rem; text-align: right; margin-top: .2rem; }
+  .actual { margin-top: .6rem; padding: .5rem .7rem; background: #e8f1fb; border-radius: 8px; font-size: .92rem; }
+  .peligro { background: #c62828; border-color: #c62828; color: #fff; }
+  #llamarAtencion.aviso { animation: avisoBoton 1.6s ease-out 2; }
+  @keyframes avisoBoton { 0%, 100% { box-shadow: none; } 15% { box-shadow: 0 0 0 6px #ff8a80; } }
+
+  /* Secciones plegables de uso esporádico */
+  details.seccion { margin-top: 1rem; background: #fff; border: 1px solid var(--borde); border-radius: 14px; padding: .7rem 1.1rem; }
+  details.seccion > summary { cursor: pointer; font-weight: 600; color: #3a434e; }
+  #orador.hay > summary { color: #1a7f37; }
+  .ajuste { display: flex; align-items: center; justify-content: space-between; padding: .5rem 0; border-top: 1px solid var(--suave); }
+  .ajuste:first-of-type { border-top: none; margin-top: .4rem; }
+  .ajuste .grupo button { padding: .3rem .7rem; min-width: 2.6rem; margin-left: .25rem; }
+
+  /* Dispositivos */
+  .dispositivos { list-style: none; padding: 0; margin: .6rem 0 0; }
+  .dispositivos li { padding: .35rem 0; border-top: 1px solid var(--suave); }
+  .dispositivos li:first-child { border-top: none; }
+  .dispositivos li.apagado { color: #8a929c; }
+  .dispositivos button { margin-left: .4rem; padding: .2rem .6rem; font-size: .82rem; }
+  .enlinea { color: #1a7f37; font-weight: 600; }
+  .fuera { color: #aab0b8; }
+  .rol { display: inline-block; padding: 0 .4rem; border-radius: 4px; font-size: .8rem; font-weight: 700; }
+  .rol.orador { background: #dbeafe; color: #1e40af; }
+  .rol.asistente { background: #f3e8ff; color: #6a1b9a; }
+  .detalle { margin-top: .6rem; font-size: .92rem; }
+  .detalle summary { color: #0b62c4; cursor: pointer; }
+
+  /* Avisos (dispositivo pendiente, versión nueva) */
+  .pendiente { margin-bottom: .8rem; padding: .9rem 1rem; border: 2px solid #e0a800; background: #fff8db; border-radius: 12px; }
+  .pendiente .codigo { font-size: 1.8rem; font-weight: 800; letter-spacing: .15em; }
+  .pendiente button { margin: .5rem .4rem 0 0; }
+  .aceptar { background: #1a7f37; color: #fff; border-color: #1a7f37; }
+  .rechazar { background: #c62828; color: #fff; border-color: #c62828; }
+  .pendiente .asistente { background: #6a1b9a; color: #fff; border-color: #6a1b9a; }
+
+  /* Código QR */
+  .botonQR { font-size: .85rem; padding: .25rem .7rem; margin-left: .6rem; font-weight: normal; }
+  #ventanaQR { position: fixed; inset: 0; z-index: 50; background: rgba(15,20,28,.6); display: flex;
+               align-items: center; justify-content: center; padding: 1rem; }
+  .tarjetaQR { background: #fff; border-radius: 20px; padding: 1.4rem 1.6rem; text-align: center; max-width: 30rem;
+               box-shadow: 0 25px 70px rgba(0,0,0,.35); }
+  .tarjetaQR h2 { margin: 0 0 .3rem; }
+  #qrImagen svg { width: min(70vh, 22rem); height: auto; display: block; margin: .8rem auto; }
+  #qrDireccion { font-family: ui-monospace, monospace; font-size: 1.05rem; font-weight: 700; }
+  #qrOtras { margin-top: .5rem; font-size: .85rem; }
+  #qrOtras button { font-size: .8rem; padding: .2rem .6rem; margin: .2rem; }
+
+  /* Cuentas de Zoom (una por congregación) */
+  #panelCuentas { max-width: 36rem; }
+  #formConfig label { margin-top: .7rem; }
+  #formConfig h3 { margin: 1rem 0 0; font-size: .95rem; }
+  #listaCuentas li { display: flex; align-items: center; gap: .4rem; }
+  #listaCuentas li b { margin-right: auto; }
+  /* Actualizaciones */
+  #actualizacion { border-color: #1a7f37; background: #eaf7ee; }
+  #actualizacion button { margin: .5rem .4rem 0 0; }
+  #notasVersion { white-space: pre-wrap; font-size: .85rem; max-height: 10rem; overflow: auto; margin: .4rem 0 0; }
+  .pie { margin-top: 1.5rem; text-align: center; color: var(--texto2); font-size: .82rem; }
+  .error { color: #c62828; font-size: .9rem; margin-top: .5rem; }
+</style>
+</head>
+<body>
+<div class="contenedor">
+
+<div class="barra">
+  <h1>Zoom → Orador</h1>
+  <span id="estado">Cargando…</span>
+  <span id="enReunionCtrl" hidden><button type="button" id="salir">Salir de la reunión</button></span>
+</div>
+
+<div id="versionNueva" class="pendiente" hidden><b>Hay una versión nueva del programa.</b> Cerrá la ventana negra y abrí de nuevo <b>Iniciar Zoom Orador.cmd</b> para usarla.</div>
+
+<!-- Versión nueva publicada en GitHub -->
+<div id="actualizacion" class="pendiente" hidden>
+  <b id="tituloActualizacion"></b>
+  <div class="ayuda" id="detalleActualizacion"></div>
+  <details id="verNotas" hidden><summary>Qué cambió</summary><div id="notasVersion"></div></details>
+  <button type="button" id="instalarActualizacion" class="aceptar">Actualizar ahora</button>
+</div>
+
+<!-- Dispositivos nuevos que piden conectarse (arriba de todo, para verlos enseguida) -->
+<div id="pendientes"></div>
+
+<!-- Cuentas de Zoom: una por congregación (cada una con su app de Zoom) -->
+<div id="panelCuentas" class="tarjeta" hidden>
+  <h2>Cuentas de Zoom</h2>
+  <p class="ayuda" id="ayudaInicial" hidden>Agregá la cuenta de Zoom de cada congregación que use esta PC.
+  Después, al conectar, elegís cuál usar.</p>
+  <ul id="listaCuentas" class="dispositivos"></ul>
+  <form id="formConfig">
+    <h3 id="tituloCuenta">Agregar una cuenta</h3>
+    <p class="ayuda">Copiá los datos de <b>App Credentials</b> de la app "General App" con Meeting SDK en
+    marketplace.zoom.us (de la misma cuenta de Zoom que abre las reuniones de esa congregación).</p>
+    <label>Nombre (congregación) <input id="nombreCuenta" maxlength="60" required autocomplete="off" placeholder="Ej.: Congregación Norte"></label>
+    <label>Client ID <input id="sdkKey" autocomplete="off"></label>
+    <label>Client Secret <input id="sdkSecret" type="password" autocomplete="off"></label>
+    <p class="ayuda" id="ayudaModificar" hidden>Dejá vacíos el Client ID y el Client Secret para no cambiarlos.</p>
+    <div class="error" id="errorCuenta" hidden></div>
+    <div class="fila">
+      <button type="submit" class="boton-principal">Guardar</button>
+      <button type="button" id="cancelarCuenta" hidden>Cancelar</button>
+      <button type="button" id="cerrarCuentas">Volver</button>
+    </div>
+  </form>
+</div>
+
+<!-- Conectar a la reunión (se oculta mientras hay una reunión en curso) -->
+<form id="formReunion" class="tarjeta" hidden>
+  <label>Congregación <select id="cuenta" required></select></label>
+  <label>Número de reunión <input id="reunion" required placeholder="123 4567 8901"></label>
+  <label>Código de acceso <input id="clave" placeholder="(si tiene)"></label>
+  <label>Nombre en la reunión <input id="nombre" value="Panel orador" required></label>
+  <button type="submit" class="boton-principal">Conectar</button>
+  <button type="button" class="enlace" id="cambiarCred">Cuentas de Zoom (agregar, modificar o borrar)</button>
+</form>
+
+<!-- Lo que se usa durante la reunión -->
+<div id="controles" hidden>
+  <div class="principal">
+    <div class="tarjeta">
+      <h2>Cronómetro</h2>
+      <div class="modos">
+        <label><input type="radio" name="modo" value="asc" checked> Cronómetro</label>
+        <label><input type="radio" name="modo" value="reg"> Regresiva</label>
+        <label><input type="radio" name="modo" value="hora"> Hora de fin</label>
+      </div>
+      <div id="cfgReg" hidden>Minutos <input type="number" id="minutos" min="1" max="1440" step="1" value="10"></div>
+      <div id="cfgHora" hidden>Terminar a las <input type="time" id="horaFin"></div>
+      <div class="reloj" id="reloj">00:00</div>
+      <div class="ayuda" id="relojNota"></div>
+      <div class="fila llena">
+        <button type="button" id="cronoIniciar" class="boton-principal">▶ Iniciar</button>
+        <button type="button" id="cronoParar">⏸ Parar</button>
+        <button type="button" id="cronoReiniciar">↺ Reiniciar</button>
+      </div>
+    </div>
+
+    <form class="tarjeta" id="formMensaje">
+      <h2>Mensaje al orador</h2>
+      <input id="textoMensaje" maxlength="128" autocomplete="off" placeholder="Ej.: Quedan 5 minutos">
+      <div class="contador"><span id="cuenta">0</span>/128</div>
+      <div class="fila llena"><button type="submit" class="boton-principal">Enviar (se destaca 10 s)</button></div>
+      <div class="actual" id="mensajeActual" hidden></div>
+      <div class="fila">
+        <button type="button" id="destacarMensaje" title="Vuelve a mostrar el mensaje en grande 10 segundos">⭐ Destacar de nuevo</button>
+        <button type="button" id="quitarMensaje">Quitar</button>
+        <button type="button" id="llamarAtencion" class="peligro" title="La pantalla del orador destella en rojo">🔴 Llamar la atención</button>
+      </div>
+    </form>
+  </div>
+
+  <details class="seccion">
+    <summary>Ajustes de la pantalla del orador</summary>
+    <div class="ajuste"><span>Letra de la lista y del mensaje</span>
+      <span class="grupo"><button type="button" id="escMenos">A−</button><button type="button" id="escNormal" title="Volver a 100%"><span id="escValor">100%</span></button><button type="button" id="escMas">A+</button></span></div>
+    <div class="ajuste"><span>Tamaño del cronómetro</span>
+      <span class="grupo"><button type="button" id="ecMenos">−</button><button type="button" id="ecNormal" title="Volver a 100%"><span id="ecValor">100%</span></button><button type="button" id="ecMas">+</button></span></div>
+  </details>
+</div>
+
+<!-- Dispositivos: se pliega solo cuando hay una pantalla del orador conectada -->
+<details class="seccion" id="orador" open hidden>
+  <summary><span id="resumenOrador">Oradores: 0 · Asistentes: 0</span> <button type="button" class="botonQR" id="abrirQR" title="Mostrar un código QR para conectar un dispositivo">📱 Conectar con QR</button></summary>
+  <ul id="aprobados" class="dispositivos"></ul>
+  <details class="detalle">
+    <summary>Conectar un dispositivo nuevo</summary>
+    <p>Dirección (tablet, teléfono o TV de la misma red): <span id="urls"></span>
+    <button type="button" class="botonQR" id="abrirQR2">📱 Mostrar código QR</button></p>
+    <p class="ayuda">Al aprobarlo elegís si es <b>orador</b> (solo ve la pantalla) o <b>asistente</b>
+    (además maneja el cronómetro y los mensajes, sin acceso a Zoom).<br>
+    La primera vez el navegador avisa "conexión no privada": <b>Configuración avanzada → Continuar</b>.
+    Para no verlo más, en ese dispositivo tocar <b>Certificado</b> y seguir los pasos.<br>
+    Huella del certificado de esta PC: <code id="huella"></code></p>
+  </details>
+</details>
+
+<div class="pie"><span id="versionPrograma"></span>
+  <button type="button" class="enlace" id="buscarActualizacion" hidden>Buscar actualizaciones</button>
+  <span id="estadoBusqueda"></span></div>
+</div>
+
+<!-- Ventana con el código QR para conectar un dispositivo nuevo -->
+<div id="ventanaQR" hidden>
+  <div class="tarjetaQR">
+    <h2>Conectar un dispositivo</h2>
+    <p class="ayuda">Escaneá este código con la cámara del teléfono o la tablet (tiene que estar en la misma red Wi-Fi).</p>
+    <div id="qrImagen"></div>
+    <div id="qrDireccion"></div>
+    <div id="qrOtras"></div>
+    <p class="ayuda">Después aprobalo acá arriba, eligiendo si es orador o asistente.
+    La primera vez el navegador puede avisar "conexión no privada": <b>Configuración avanzada → Continuar</b>.</p>
+    <button type="button" id="cerrarQR">Cerrar</button>
+  </div>
+</div>
+
+<!-- Esta página es solo un TABLERO: la conexión a Zoom vive dentro del programa (en una
+     ventana oculta). Se puede recargar o cerrar sin que nadie salga de la reunión. -->
+<script>
+const $ = id => document.getElementById(id);
+const estado = t => { $('estado').textContent = t; };
+
+// Mostrar la dirección del orador y el formulario que corresponda
+async function iniciar() {
+  const info = await (await fetch('/info')).json();
+  $('urls').innerHTML = '';
+  for (const u of info.orador) {
+    const a = document.createElement('a');
+    a.href = u; a.target = '_blank'; a.textContent = u;
+    $('urls').append(a, document.createElement('br'));
+  }
+  $('orador').hidden = info.orador.length === 0;
+  $('huella').textContent = info.huella || '';
+  direccionesQR = info.orador.map((u, i) => ({ url: u, svg: (info.qr || [])[i] }));
+  cuentas = info.cuentas || [];
+  mostrarCuentas(info.ultima);
+  configurado = info.configurado;
+  $('controles').hidden = !info.configurado;
+  if (!info.configurado) { abrirCuentas(); estado('Falta agregar una cuenta de Zoom.'); }
+  else if ($('panelCuentas').hidden) mostrarZoom(zoomActual);
+}
+let configurado = false, zoomActual = null, cuentas = [];
+iniciar();
+
+// ---- Cuentas de Zoom (una por congregación) ----
+// Selector del formulario de conexión: al elegir una cuenta se completan los datos de su última reunión
+function mostrarCuentas(ultima) {
+  const elegida = $('cuenta').value || ultima;
+  $('cuenta').replaceChildren(...cuentas.map(c => el('option', { value: c.id, textContent: c.nombre })));
+  if (cuentas.some(c => c.id === elegida)) $('cuenta').value = elegida;
+  if (!$('cuenta').dataset.cargada || $('cuenta').value !== elegida) llenarReunion();
+  $('cuenta').dataset.cargada = '1';
+  // Lista del panel de cuentas
+  $('listaCuentas').replaceChildren(...cuentas.map(c => el('li', {},
+    el('b', { textContent: c.nombre }),
+    el('span', { className: 'ayuda', textContent: `Client ID ${c.clientId}` }),
+    el('button', { type: 'button', textContent: 'Modificar', onclick: () => editarCuenta(c) }),
+    el('button', { type: 'button', textContent: 'Borrar', onclick: () => borrarCuenta(c) }),
+  )));
+}
+function llenarReunion() {
+  const c = cuentas.find(x => x.id === $('cuenta').value);
+  if (!c) return;
+  // Si la cuenta todavía no tiene una reunión guardada, se usa la que recordaba este navegador (versión anterior)
+  const viejo = id => (cuentas.length === 1 && localStorage.getItem('puente_' + id)) || '';
+  $('reunion').value = c.reunion || viejo('reunion');
+  $('clave').value = c.reunion ? c.clave : viejo('clave');
+  $('nombre').value = c.nombreReunion || viejo('nombre') || 'Panel orador';
+}
+$('cuenta').onchange = llenarReunion;
+
+let editando = null; // id de la cuenta que se está modificando (null = agregar una nueva)
+function limpiarFormCuenta() {
+  editando = null;
+  for (const id of ['nombreCuenta', 'sdkKey', 'sdkSecret']) $(id).value = '';
+  $('tituloCuenta').textContent = 'Agregar una cuenta';
+  $('ayudaModificar').hidden = true;
+  $('cancelarCuenta').hidden = true;
+  $('errorCuenta').hidden = true;
+}
+function abrirCuentas() {
+  limpiarFormCuenta();
+  $('panelCuentas').hidden = false;
+  $('formReunion').hidden = true;
+  $('ayudaInicial').hidden = cuentas.length > 0;
+  $('cerrarCuentas').hidden = cuentas.length === 0;
+}
+function cerrarCuentas() {
+  $('panelCuentas').hidden = true;
+  mostrarZoom(zoomActual);
+}
+function editarCuenta(c) {
+  limpiarFormCuenta();
+  editando = c.id;
+  $('nombreCuenta').value = c.nombre;
+  $('tituloCuenta').textContent = `Modificar "${c.nombre}"`;
+  $('ayudaModificar').hidden = false;
+  $('cancelarCuenta').hidden = false;
+  $('nombreCuenta').focus();
+}
+async function pedirConfig(datos) {
+  const r = await fetch('/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) });
+  const res = await r.json().catch(() => ({}));
+  if (!r.ok) { $('errorCuenta').textContent = res.error || 'No se pudo guardar.'; $('errorCuenta').hidden = false; return false; }
+  return true;
+}
+async function borrarCuenta(c) {
+  if (!confirm(`¿Borrar la cuenta "${c.nombre}"? Para volver a usarla hay que cargar de nuevo sus credenciales.`)) return;
+  $('errorCuenta').hidden = true;
+  if (await pedirConfig({ accion: 'borrar', id: c.id })) { limpiarFormCuenta(); await iniciar(); abrirCuentas(); }
+}
+$('cancelarCuenta').onclick = limpiarFormCuenta;
+$('cerrarCuentas').onclick = cerrarCuentas;
+
+// ---- Código QR para conectar dispositivos ----
+let direccionesQR = [];
+function mostrarQR(i) {
+  const d = direccionesQR[i];
+  if (!d || !d.svg) return;
+  $('qrImagen').innerHTML = d.svg; // SVG generado por el propio programa
+  $('qrDireccion').textContent = d.url;
+  // Si la PC tiene más de una red, se puede elegir la dirección de la red correcta
+  $('qrOtras').replaceChildren(...(direccionesQR.length > 1
+    ? [document.createTextNode('Otra red de esta PC: '), ...direccionesQR.map((o, j) => Object.assign(document.createElement('button'),
+        { type: 'button', textContent: o.url.replace('https://', ''), disabled: j === i, onclick: () => mostrarQR(j) }))]
+    : []));
+  $('ventanaQR').hidden = false;
+}
+const abrirQR = e => { e.preventDefault(); e.stopPropagation(); mostrarQR(0); }; // no pliega la sección
+$('abrirQR').onclick = abrirQR;
+$('abrirQR2').onclick = abrirQR;
+$('cerrarQR').onclick = () => { $('ventanaQR').hidden = true; };
+$('ventanaQR').onclick = e => { if (e.target === $('ventanaQR')) $('ventanaQR').hidden = true; };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('ventanaQR').hidden = true; });
+
+$('cambiarCred').onclick = abrirCuentas;
+
+$('formConfig').onsubmit = async e => {
+  e.preventDefault();
+  $('errorCuenta').hidden = true;
+  const nueva = !editando;
+  const ok = await pedirConfig({ id: editando || '', nombre: $('nombreCuenta').value, sdkKey: $('sdkKey').value, sdkSecret: $('sdkSecret').value });
+  if (!ok) return;
+  const primera = cuentas.length === 0;
+  limpiarFormCuenta();
+  await iniciar();
+  // La primera cuenta lleva directo a conectar; las demás vuelven a la lista
+  if (primera) cerrarCuentas(); else abrirCuentas();
+  if (nueva && !primera) estado('Cuenta agregada.');
+};
+
+// Conexión con el servidor local
+let ws;
+let version = null;  // versión del programa con la que se cargó esta página
+function conectarServidor() {
+  ws = new WebSocket(`ws://${location.host}/ws?rol=puente`);
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    // Si el programa se reinició o actualizó, recargar para usar el código nuevo
+    if (m.tipo === 'version') { if (version && version !== m.v) location.reload(); version = m.v; return; }
+    if (m.tipo === 'alerta') { $('llamarAtencion').classList.remove('aviso'); void $('llamarAtencion').offsetWidth; $('llamarAtencion').classList.add('aviso'); return; }
+    if (m.tipo === 'estado') { mostrarControles(m); if (m.zoom) mostrarZoom(m.zoom, m.motorListo, m); }
+  };
+  ws.onclose = () => {
+    estado('Sin conexión con el programa. ¿Está abierta la ventana negra? Reintentando…');
+    setTimeout(conectarServidor, 2000);
+  };
+}
+conectarServidor();
+
+// Estado de la conexión a Zoom (la maneja el motor, dentro del programa)
+const TEXTO_ZOOM = {
+  desconectado: 'Sin conectar a Zoom. Completá los datos de la reunión y tocá Conectar.',
+  conectando: 'Conectando a la reunión…',
+  esperando: 'Preparando la conexión a Zoom…',
+  conectado: 'Conectado a la reunión. Enviando la lista al orador. Esta página se puede recargar o cerrar: la reunión sigue.',
+  error: 'Error al conectar',
+};
+function mostrarZoom(z, motorListo, m) {
+  if (!z) return;
+  zoomActual = z;
+  if (!configurado) return;
+  const enCurso = z.estado === 'conectado' || z.estado === 'conectando' || z.estado === 'esperando';
+  $('formReunion').hidden = enCurso || !$('panelCuentas').hidden;
+  if (enCurso) $('panelCuentas').hidden = true;
+  $('enReunionCtrl').hidden = !enCurso;
+  let t = (TEXTO_ZOOM[z.estado] || z.estado) + (z.detalle ? ': ' + z.detalle : '');
+  if (z.estado === 'conectado' && m) t += ` (${(m.participantes || []).length} participantes)`;
+  if (enCurso && z.cuenta) t = `${z.cuenta} · ${t}`;
+  if (motorListo === false && z.estado === 'desconectado') t = 'Iniciando el motor de Zoom…';
+  estado(t);
+}
+
+// ---- Cronómetro y mensajes ----
+const enviar = obj => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); };
+const mmss = ms => {
+  const s = Math.floor(ms / 1000);
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+};
+
+// Lectura del cronómetro (misma lógica que la pantalla del orador).
+// Devuelve el texto y si ya se pasó del tiempo (en los modos regresivos).
+function leerCrono(c, recibido) {
+  if (!c) return { texto: '00:00', pasado: false, excedido: 0 };
+  const dt = performance.now() - recibido;
+  const t = c.corriendo ? c.transcurrido + dt : c.transcurrido;
+  if (c.modo === 'asc') return { texto: mmss(t), pasado: false, excedido: 0 };
+  let restante;
+  if (c.modo === 'hora' && !c.corriendo && c.transcurrido === 0) {
+    if (c.falta == null) return { texto: '--:--', pasado: false, excedido: 0 };
+    restante = c.falta - dt;
+  } else {
+    restante = c.duracion - t;
+  }
+  if (restante > 0) return { texto: mmss(Math.ceil(restante / 1000) * 1000), pasado: false, excedido: 0 };
+  return { texto: '+' + mmss(-restante), pasado: true, excedido: -restante };
+}
+
+// ---- Dispositivos del orador: aceptar o rechazar los nuevos, quitar los aprobados ----
+const el = (tag, props = {}, ...hijos) => {
+  const e = Object.assign(document.createElement(tag), props); // textContent: nada se interpreta como HTML
+  e.append(...hijos);
+  return e;
+};
+function mostrarDispositivos({ pendientes, aprobados }) {
+  $('pendientes').replaceChildren(...pendientes.map(p => el('div', { className: 'pendiente' },
+    el('b', { textContent: 'Un dispositivo nuevo quiere conectarse' }),
+    el('div', { textContent: `${p.nombre} · IP ${p.ip}` }),
+    el('div', { textContent: 'Código que muestra ese dispositivo:' }),
+    el('div', { className: 'codigo', textContent: p.codigo }),
+    el('button', { type: 'button', className: 'aceptar', textContent: 'Aceptar como orador',
+      title: 'Solo ve la pantalla del orador',
+      onclick: () => enviar({ tipo: 'dispositivo', accion: 'aceptar', rol: 'orador', clave: p.clave }) }),
+    el('button', { type: 'button', className: 'asistente', textContent: 'Aceptar como asistente',
+      title: 'Maneja el cronómetro y los mensajes (sin acceso a Zoom)',
+      onclick: () => enviar({ tipo: 'dispositivo', accion: 'aceptar', rol: 'asistente', clave: p.clave }) }),
+    el('button', { type: 'button', className: 'rechazar', textContent: 'Rechazar',
+      onclick: () => enviar({ tipo: 'dispositivo', accion: 'rechazar', clave: p.clave }) }),
+  )));
+  document.title = pendientes.length ? `(${pendientes.length}) Dispositivo esperando · Zoom → Orador` : 'Zoom → Orador';
+
+  // Lista compacta: conectados primero; de cada uno, rol, código e IP
+  const orden = aprobados.slice().sort((a, b) => (b.conectado - a.conectado) || a.rol.localeCompare(b.rol));
+  $('aprobados').replaceChildren(...(orden.length ? orden.map(a => el('li', { className: a.conectado ? '' : 'apagado' },
+    el('span', { className: a.conectado ? 'enlinea' : 'fuera', textContent: a.conectado ? '● ' : '○ ' }),
+    el('span', { className: `rol ${a.rol}`, textContent: a.rol === 'asistente' ? 'Asistente' : 'Orador' }),
+    ` ${a.codigo} · ${a.ip} `,
+    el('button', { type: 'button', textContent: a.rol === 'asistente' ? 'Pasar a orador' : 'Pasar a asistente',
+      onclick: () => enviar({ tipo: 'dispositivo', accion: 'cambiarRol', id: a.id, rol: a.rol === 'asistente' ? 'orador' : 'asistente' }) }),
+    el('button', { type: 'button', textContent: 'Quitar',
+      onclick: () => { if (confirm(`¿Quitar el dispositivo ${a.codigo}? Tendrá que pedir acceso de nuevo.`)) enviar({ tipo: 'dispositivo', accion: 'quitar', id: a.id }); } }),
+  )) : [el('li', { textContent: 'Ningún dispositivo aprobado todavía.' })]));
+}
+
+let cronoActual = null, cronoRecibido = 0;
+let oradoresAntes = 0;
+function mostrarControles(m) {
+  // Resumen discreto; al conectarse el primer orador, la sección se pliega sola
+  const n = m.oradores || 0;
+  $('resumenOrador').textContent = `Oradores: ${n} · Asistentes: ${m.asistentes || 0}`;
+  $('orador').classList.toggle('hay', n > 0);
+  if (n > 0 && oradoresAntes === 0) $('orador').open = false;
+  if (n === 0 && oradoresAntes > 0) $('orador').open = true;
+  oradoresAntes = n;
+
+  if (m.dispositivos) mostrarDispositivos(m.dispositivos);
+  $('versionNueva').hidden = !m.versionNueva;
+  if (m.actualizacion) mostrarActualizacion(m.actualizacion, m.zoom);
+  cronoActual = m.crono; cronoRecibido = performance.now();
+  $('escValor').textContent = Math.round((m.escala || 1) * 100) + '%';
+  $('ecValor').textContent = Math.round((m.escalaCrono || 1) * 100) + '%';
+  sincronizarModo(m.crono);
+  $('mensajeActual').hidden = !m.mensaje;
+  $('mensajeActual').textContent = m.mensaje ? 'Mostrando: ' + m.mensaje.texto : '';
+}
+setInterval(() => {
+  const l = leerCrono(cronoActual, cronoRecibido);
+  $('reloj').textContent = l.texto;
+  $('reloj').classList.toggle('pasado', l.pasado);
+  const c = cronoActual;
+  $('relojNota').textContent = !c ? '' : (c.corriendo ? 'En marcha' : (c.transcurrido ? 'En pausa' : 'Detenido'))
+    + (c.modo === 'hora' && c.hora ? ` · termina a las ${c.hora}` : '')
+    + (l.pasado ? ' · tiempo excedido' : '');
+}, 250);
+
+// Modo del cronómetro: al cambiarlo (o su valor) queda detenido y en cero
+const modoElegido = () => document.querySelector('input[name="modo"]:checked').value;
+function mostrarCamposModo() {
+  $('cfgReg').hidden = modoElegido() !== 'reg';
+  $('cfgHora').hidden = modoElegido() !== 'hora';
+}
+function configurarCrono() {
+  mostrarCamposModo();
+  enviar({ tipo: 'crono', accion: 'configurar', modo: modoElegido(), minutos: $('minutos').value, hora: $('horaFin').value });
+}
+for (const r of document.querySelectorAll('input[name="modo"]')) r.onchange = configurarCrono;
+$('minutos').onchange = configurarCrono;
+$('horaFin').onchange = configurarCrono;
+
+// Reflejar lo que tiene el servidor (por ejemplo, al recargar la página), sin pisar lo que se está escribiendo
+function sincronizarModo(c) {
+  document.querySelector(`input[name="modo"][value="${c.modo}"]`).checked = true;
+  if (c.modo === 'reg' && document.activeElement !== $('minutos')) $('minutos').value = Math.round(c.duracion / 60000);
+  if (c.hora && document.activeElement !== $('horaFin')) $('horaFin').value = c.hora;
+  mostrarCamposModo();
+}
+
+$('cronoIniciar').onclick = () => {
+  if (modoElegido() === 'hora' && !$('horaFin').value) return estado('Poné la hora de finalización antes de iniciar.');
+  enviar({ tipo: 'crono', accion: 'iniciar' });
+};
+$('cronoParar').onclick = () => enviar({ tipo: 'crono', accion: 'parar' });
+$('cronoReiniciar').onclick = () => enviar({ tipo: 'crono', accion: 'reiniciar' });
+
+$('textoMensaje').oninput = () => { $('cuenta').textContent = $('textoMensaje').value.length; };
+$('formMensaje').onsubmit = e => {
+  e.preventDefault();
+  const texto = $('textoMensaje').value.trim();
+  if (!texto) return;
+  enviar({ tipo: 'mensaje', texto });
+  $('textoMensaje').value = '';
+  $('cuenta').textContent = '0';
+};
+$('quitarMensaje').onclick = () => enviar({ tipo: 'borrarMensaje' });
+$('llamarAtencion').onclick = () => enviar({ tipo: 'alerta' });
+// Tamaño de letra del orador (compartido con el orador y los asistentes)
+$('escMas').onclick = () => enviar({ tipo: 'escala', accion: 'mas' });
+$('escMenos').onclick = () => enviar({ tipo: 'escala', accion: 'menos' });
+$('escNormal').onclick = () => enviar({ tipo: 'escala', accion: 'normal' });
+$('ecMas').onclick = () => enviar({ tipo: 'escala', que: 'crono', accion: 'mas' });
+$('ecMenos').onclick = () => enviar({ tipo: 'escala', que: 'crono', accion: 'menos' });
+$('ecNormal').onclick = () => enviar({ tipo: 'escala', que: 'crono', accion: 'normal' });
+$('destacarMensaje').onclick = () => enviar({ tipo: 'destacar' });
+
+
+// ---- Actualizaciones del programa (desde GitHub) ----
+function mostrarActualizacion(a, z) {
+  $('versionPrograma').textContent = a.empaquetado ? `Versión ${a.actual}` : 'Versión de desarrollo';
+  $('buscarActualizacion').hidden = !a.empaquetado;
+  $('estadoBusqueda').textContent = a.estado === 'buscando' ? ' · Buscando…'
+    : (!a.nueva && a.estado === 'error') ? ' · ' + a.detalle
+    : (!a.nueva && a.revisado && a.empaquetado) ? ' · Es la última versión' : '';
+  $('actualizacion').hidden = !a.nueva;
+  if (!a.nueva) return;
+  const enCurso = z && ['conectado', 'conectando', 'esperando'].includes(z.estado);
+  $('tituloActualizacion').textContent = `Hay una versión nueva del programa: ${a.nueva} (tenés la ${a.actual}).`;
+  $('detalleActualizacion').textContent =
+    a.estado === 'descargando' ? 'Descargando e instalando…'
+    : a.estado === 'reiniciando' ? 'Listo. El programa se está reiniciando: esta página se recarga sola.'
+    : a.estado === 'error' ? a.detalle
+    : enCurso ? 'Se puede actualizar al salir de la reunión (el programa se reinicia).'
+    : 'Tarda unos segundos: el programa se reinicia solo. Tus cuentas y dispositivos se conservan.';
+  $('notasVersion').textContent = a.notas || '';
+  $('verNotas').hidden = !a.notas;
+  $('instalarActualizacion').disabled = enCurso || ['descargando', 'reiniciando'].includes(a.estado);
+}
+$('instalarActualizacion').onclick = () => enviar({ tipo: 'actualizacion', accion: 'instalar' });
+$('buscarActualizacion').onclick = () => enviar({ tipo: 'actualizacion', accion: 'buscar' });
+
+// Salir de la reunión (el motor sale; esta página sigue funcionando)
+$('salir').onclick = () => enviar({ tipo: 'zoom', accion: 'salir' });
+
+// Conectar: se le pide al programa, que entra con el motor de Zoom
+$('formReunion').onsubmit = e => {
+  e.preventDefault();
+  if (!ws || ws.readyState !== 1) return estado('Sin conexión con el programa. ¿Está abierta la ventana negra?');
+  // Los datos de la reunión quedan guardados en la cuenta elegida (los guarda el programa)
+  const c = cuentas.find(x => x.id === $('cuenta').value);
+  if (c) Object.assign(c, { reunion: $('reunion').value.replace(/\D/g, ''), clave: $('clave').value.trim(), nombreReunion: $('nombre').value.trim() });
+  enviar({ tipo: 'zoom', accion: 'conectar', cuenta: $('cuenta').value, reunion: $('reunion').value.replace(/\D/g, ''),
+    clave: $('clave').value.trim(), nombre: $('nombre').value.trim() || 'Panel orador' });
+  estado('Conectando a la reunión…');
+};
+</script>
+</body>
+</html>
