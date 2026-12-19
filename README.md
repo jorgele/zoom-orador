@@ -17,7 +17,12 @@ Muestra al orador, en un navegador de la red local:
 2. Antes de descomprimirlo: clic derecho → *Propiedades* → marcar **Desbloquear** (si aparece) → *Aceptar*.
 3. *Extraer todo* en una carpeta fija (por ejemplo `Documentos\ZoomOrador`) y abrir
    **`Iniciar Zoom Orador.cmd`**. La primera vez crea los accesos directos **Zoom Orador** en el
-   escritorio y en el menú Inicio.
+   escritorio y en el menú Inicio; de ahí en más se abre con ellos.
+
+El programa funciona en segundo plano, sin ventanas negras: su ícono queda **junto al reloj** de
+Windows. Clic en el ícono: abre (o trae al frente) la ventana del panel. Clic derecho: estado de la
+reunión, *Abrir el panel* y *Salir de Zoom Orador* (sale de la reunión y cierra todo). Cerrar la
+ventana del panel no detiene nada. Abrirlo de nuevo, o que se reinicie, reusa la misma ventana.
 
 **Actualizaciones:** el programa se fija solo si hay una versión nueva (al arrancar y cada 6 horas).
 Si la hay, el puente muestra **Actualizar ahora**: descarga la versión nueva y se reinicia solo, sin
@@ -25,11 +30,11 @@ tocar las cuentas ni los dispositivos aprobados. Solo se puede actualizar fuera 
 
 ## Uso
 
-1. Abrir **Zoom Orador** (o `Iniciar Zoom Orador.cmd`). Se abre una ventana negra (no cerrarla) y
-   el navegador con el puente.
+1. Abrir **Zoom Orador**. Se abre la ventana del panel (el "puente").
 2. **Solo la primera vez:** agregar la cuenta de Zoom de cada congregación que use la PC (un nombre,
    el *Client ID* y el *Client Secret* de su app de Zoom). Al conectar se elige la congregación, y
-   el programa recuerda el número de reunión de cada una. Se agregan o modifican con
+   el programa recuerda de cada una el número de reunión, el tamaño de la letra y del cronómetro y
+   el modo del cronómetro de la última vez. Se agregan o modifican con
    *Cuentas de Zoom* debajo del formulario de conexión.
 3. Poner el número y el código de la reunión y tocar **Conectar** (si hay sala de espera,
    admitir a "Panel orador").
@@ -118,6 +123,10 @@ programas instalados lo ven en unas horas (o con *Buscar actualizaciones* al pie
   public/ y el lanzador; el `node.exe` no se toca), reemplaza los archivos y reinicia la ventana.
   También crea los accesos directos. Variables para probar: `ZO_ACTUALIZACIONES` (otra dirección
   en lugar de la API de GitHub) y `SIN_ACCESOS=1`. Con `npm start` no se busca nada.
+- `bandeja.js`: ícono junto al reloj (PowerShell oculto con Windows Forms, órdenes por texto),
+  ventana del panel (Edge `--app`) e ícono del programa (dibujado con System.Drawing → `.ico`).
+  El programa empaquetado se reabre a sí mismo con `--fondo` (sin consola). Para verlo en una
+  ventana con sus mensajes: `ZO_CONSOLA=1`. Sin bandeja: `SIN_BANDEJA=1`.
 
 - `server.js`: servidor (firma JWT, páginas, WebSocket, HTTPS, cronómetro y mensajes).
 - `public/motor.html`: la ÚNICA página que habla con Zoom (Meeting SDK, vista componente, sin

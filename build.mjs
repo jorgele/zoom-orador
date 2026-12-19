@@ -36,7 +36,7 @@ const mismoNode = fs.existsSync(nodeDestino) && fs.statSync(nodeDestino).size ==
 if (!mismoNode) fs.copyFileSync(process.execPath, nodeDestino); // si ya está, no se toca (puede estar en uso)
 fs.writeFileSync(`${DESTINO}/Iniciar Zoom Orador.cmd`,
   // Si el programa termina con un error, la ventana queda abierta para poder leerlo
-  '@echo off\r\ntitle Zoom Orador\r\n"%~dp0node.exe" "%~dp0app.cjs"\r\nif errorlevel 1 pause\r\n');
+  '@echo off\r\ntitle Zoom Orador\r\n"%~dp0node.exe" "%~dp0app.cjs"\r\nif errorlevel 1 pause\r\nexit\r\n'); // "exit": la ventana se cierra aunque la hayan abierto con "cmd /K"
 
 // 4. Zips para publicar (sin la carpeta privado/, que es de cada PC)
 if (process.argv.includes('--zip')) {

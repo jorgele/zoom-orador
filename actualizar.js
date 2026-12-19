@@ -74,8 +74,17 @@ export async function instalar(url, carpeta, privado) {
 
 // Cierra esta ventana y abre el programa de nuevo (ya actualizado).
 // La ventana negra es un "cmd" que ejecuta node.exe: se cierra ese cmd y se abre uno nuevo.
-export async function reiniciar(carpeta, lanzadorNuevo) {
+export async function reiniciar(carpeta, lanzadorNuevo, enFondo = false) {
   const lanzador = path.join(carpeta, 'Iniciar Zoom Orador.cmd');
+  // Desde la versión 1.2.0 el programa corre en segundo plano (sin ventana): se abre la copia
+  // nueva directamente, también en segundo plano.
+  if (enFondo) {
+    if (lanzadorNuevo) { try { fs.copyFileSync(lanzadorNuevo, lanzador); } catch { /* queda el anterior */ } }
+    const nuevo = spawn(process.execPath, [path.join(carpeta, 'app.cjs'), '--fondo'],
+      { detached: true, stdio: 'ignore', windowsHide: true, cwd: carpeta, env: { ...entorno(), ZO_REINICIO: '1' } });
+    nuevo.unref();
+    return new Promise(ok => { nuevo.on('spawn', () => setTimeout(ok, 300)); nuevo.on('error', ok); });
+  }
   let padre = '';
   try {
     padre = (await ejecutar('powershell.exe', ['-NoProfile', '-Command',
@@ -98,19 +107,25 @@ export async function crearAccesos(carpeta, privado) {
   const marca = path.join(privado, 'accesos.txt');
   const lanzador = path.join(carpeta, 'Iniciar Zoom Orador.cmd');
   const icono = path.join(carpeta, 'zoom-orador.ico');
-  try { if (fs.readFileSync(marca, 'utf8') === lanzador) return false; } catch { /* no estaban */ }
-  if (!fs.existsSync(lanzador)) return false;
+  const node = path.join(carpeta, 'node.exe');
+  const app = path.join(carpeta, 'app.cjs');
+  const firma = `${lanzador}|2`; // "|2": accesos de la versión 1.2.0 (ícono propio, sin ventana)
+  try { if (fs.readFileSync(marca, 'utf8') === firma) return false; } catch { /* no estaban */ }
+  if (!fs.existsSync(node) || !fs.existsSync(app)) return false;
   await ejecutar('powershell.exe', ['-NoProfile', '-Command', [
     '$s = New-Object -ComObject WScript.Shell',
     "foreach ($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {",
     "  $l = $s.CreateShortcut((Join-Path $d 'Zoom Orador.lnk'))",
-    `  $l.TargetPath = ${comillas(lanzador)}`,
+    // node.exe directo y minimizado: el programa enseguida pasa a segundo plano
+    `  $l.TargetPath = ${comillas(node)}`,
+    `  $l.Arguments = ${comillas('"' + app + '"')}`,
+    '  $l.WindowStyle = 7',
     `  $l.WorkingDirectory = ${comillas(carpeta)}`,
     fs.existsSync(icono) ? `  $l.IconLocation = ${comillas(icono)}` : '',
     "  $l.Description = 'Zoom Orador'",
     '  $l.Save()',
     '}',
   ].join('\n')]);
-  fs.writeFileSync(marca, lanzador);
+  fs.writeFileSync(marca, firma);
   return true;
 }

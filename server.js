@@ -16,6 +16,7 @@ import { WebSocketServer } from 'ws';
 import QRCode from 'qrcode';
 import { crearAutoridad, crearCertServidor } from './certificados.js';
 import { buscarVersion, instalar, reiniciar, crearAccesos, esMasNueva } from './actualizar.js';
+import { crearIcono, iniciarBandeja, abrirVentana } from './bandeja.js';
 
 // Versión del programa: la pone build.mjs (desde package.json) al empaquetar.
 // Con "npm start" no hay versión: no se buscan actualizaciones ni se crean accesos directos.
@@ -266,6 +267,14 @@ async function atenderLocal(req, res) {
 
   if (url.pathname === '/puente') return responder(res, 200, 'text/html; charset=utf-8', recurso('puente.html'));
   if (url.pathname === '/motor') return responder(res, 200, 'text/html; charset=utf-8', recurso('motor.html'));
+  // Ícono de la ventana del panel
+  if (url.pathname === '/icono.png') {
+    if (!iconoPng) return responder(res, 404, 'text/plain', 'Sin ícono');
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+    return res.end(iconoPng);
+  }
+  // Otra copia del programa (abrieron el acceso directo de nuevo) pide mostrar el panel
+  if (url.pathname === '/mostrar') { mostrarPanel(); return json(res, { ok: true }); }
 
   if (url.pathname === '/info') {
     const direcciones = ipsLocales().map(ip => `https://${ip}:${PORT_SEGURO}`);
@@ -357,6 +366,40 @@ function limpiarParticipantes(lista) {
     mic: MICS.includes(p && p.mic) ? p.mic : 'sin',
   }));
 }
+// ---- Ajustes de la pantalla del orador, guardados en cada cuenta de Zoom ----
+// Tamaños y cronómetro (modo, minutos, hora de fin) quedan en la cuenta en uso (o la última usada);
+// al conectar con una cuenta se vuelven a poner como estaban la última vez.
+let esperaAjustes = null;
+function guardarAjustes(ahora = false) {
+  const guardar = () => {
+    esperaAjustes = null;
+    const config = leerConfig();
+    const cuenta = buscarCuenta(config, (zoomDeseado && zoomDeseado.cuenta) || config.ultima);
+    if (!cuenta) return;
+    const antes = cuenta.ajustes || {};
+    cuenta.ajustes = {
+      escala, escalaCrono, modo: crono.modo, hora: crono.hora,
+      // en modo "hora de fin" la duración se calcula sola: se guardan los minutos de la regresiva
+      minutos: crono.modo === 'reg' ? Math.round(crono.duracion / 60000) : (antes.minutos || 10),
+    };
+    guardarConfig(config);
+  };
+  if (ahora) { if (esperaAjustes) { clearTimeout(esperaAjustes); guardar(); } return; }
+  clearTimeout(esperaAjustes);
+  esperaAjustes = setTimeout(guardar, 1000); // varios toques seguidos → una sola escritura
+}
+function aplicarAjustes(a) {
+  if (!a) return;
+  const tamaño = v => (Number(v) >= 0.5 && Number(v) <= 3 ? Math.round(Number(v) * 10) / 10 : 1);
+  escala = tamaño(a.escala);
+  escalaCrono = tamaño(a.escalaCrono);
+  // El cronómetro solo se cambia si está detenido y en cero (no se pisa uno en uso)
+  if (!crono.corriendo && crono.acumulado === 0) {
+    if (['asc', 'reg', 'hora'].includes(a.modo)) crono.modo = a.modo;
+    if (Number(a.minutos) > 0 && Number(a.minutos) <= 24 * 60) crono.duracion = Math.round(Number(a.minutos) * 60000);
+    crono.hora = /^([01]\d|2[0-3]):[0-5]\d$/.test(a.hora || '') ? a.hora : '';
+  }
+}
 let escala = 1;      // tamaño de letra de la lista en las pantallas del orador (compartido: 0.5 a 3)
 let escalaCrono = 1; // tamaño del cronómetro en las pantallas del orador (compartido: 0.5 a 3)
 
@@ -426,6 +469,7 @@ function repartir() {
   avisarPuente();
 }
 function avisarPuente() {
+  actualizarBandeja();
   if (!puentes.size) return;
   // IP actual de cada dispositivo conectado (puede no ser la que tenía al aprobarlo)
   const conectados = new Map([...clientes].map(w => [w.huella, w.ip]));
@@ -498,6 +542,7 @@ function procesarOrden(m) {
         if (min > 0 && min <= 24 * 60) crono.duracion = Math.round(min * 60000);
         if (/^([01]\d|2[0-3]):[0-5]\d$/.test(m.hora || '')) crono.hora = m.hora;
         Object.assign(crono, { corriendo: false, acumulado: 0 });
+        guardarAjustes();
       }
       if (m.accion === 'iniciar' && !crono.corriendo) {
         // Modo hora: la cuenta siempre termina a esa hora, aunque se haya pausado
@@ -527,6 +572,7 @@ function procesarOrden(m) {
       const nueva = m.accion === 'mas' ? actual + 0.1 : m.accion === 'menos' ? actual - 0.1 : m.accion === 'normal' ? 1 : actual;
       const limitada = Math.min(3, Math.max(0.5, Math.round(nueva * 10) / 10));
       if (m.que === 'crono') escalaCrono = limitada; else escala = limitada;
+      guardarAjustes();
       break;
     }
     case 'destacar':
@@ -542,6 +588,8 @@ function procesarOrden(m) {
         const config = leerConfig();
         const cuenta = buscarCuenta(config, String(m.cuenta || ''));
         if (!cuenta) { zoom = { estado: 'error', detalle: 'Elegí la cuenta de Zoom (congregación)', reunion: '', cuenta: '' }; break; }
+        guardarAjustes(true); // lo pendiente queda en la cuenta anterior
+        aplicarAjustes(cuenta.ajustes);
         zoomDeseado = { reunion, clave: String(m.clave || '').slice(0, 64), nombre: textoLimpio(m.nombre, 60) || 'Panel orador', cuenta: cuenta.id };
         // Recordar la cuenta elegida y los datos de su reunión para la próxima vez
         Object.assign(cuenta, { reunion, clave: zoomDeseado.clave, nombreReunion: zoomDeseado.nombre });
@@ -589,7 +637,7 @@ function conectarPuente(ws) {
     if (m.tipo === 'actualizacion') return m.accion === 'instalar' ? actualizarPrograma() : buscarActualizacion();
     procesarOrden(m);
   });
-  ws.on('close', () => puentes.delete(ws));
+  ws.on('close', () => { puentes.delete(ws); setTimeout(alCerrarPuente, 3000); }); // 3 s: una recarga no cuenta
 }
 
 // ---- Motor de Zoom: ventana oculta de Edge que el programa abre y vigila ----
@@ -715,8 +763,13 @@ function alCerrar() {
   if (cerrando) return;
   cerrando = true;
   registro('Cerrando el programa: el panel sale de la reunión');
+  guardarAjustes(true);
+  if (bandeja) bandeja.cerrar();
+  // Las ventanas del panel se cierran solas (si no, quedarían diciendo "sin conexión")
+  for (const p of puentes) if (p.readyState === 1) p.send('{"tipo":"cerrar"}');
   const matarMotor = () => {
-    if (motorProceso) { try { execFile('taskkill', ['/PID', String(motorProceso.pid), '/T', '/F']); } catch { /* ya cerrado */ } }
+    if (ventanaProceso) { try { execFile('taskkill', ['/PID', String(ventanaProceso.pid), '/T', '/F'], { windowsHide: true }); } catch { /* ya cerrada */ } }
+    if (motorProceso) { try { execFile('taskkill', ['/PID', String(motorProceso.pid), '/T', '/F'], { windowsHide: true }); } catch { /* ya cerrado */ } }
     setTimeout(() => process.exit(0), 400);
   };
   if (motorWs && motorWs.readyState === 1 && zoom.estado !== 'desconectado') {
@@ -739,7 +792,7 @@ setInterval(() => {
   if (Date.now() - motorSinConexionDesde > 15000) {
     motorSinConexionDesde = 0;
     registro('El motor de Zoom no responde: se reinicia');
-    try { execFile('taskkill', ['/PID', String(motorProceso.pid), '/T', '/F']); } catch { /* ya cerrado */ }
+    try { execFile('taskkill', ['/PID', String(motorProceso.pid), '/T', '/F'], { windowsHide: true }); } catch { /* ya cerrado */ }
   }
 }, 5000);
 
@@ -818,6 +871,7 @@ function conectarDispositivo(ws, req, esEstaPC) {
     const codigo = codigoDe(huella);
     pendientes.set(clave, { ws, huella, nombre, ip, codigo });
     ws.send(JSON.stringify({ tipo: 'pendiente', codigo }));
+    avisarPendiente();
     registro(`Esperando aprobación: ${nombre} (${ip}:${req.socket.remotePort}), código ${codigo}`);
     ws.on('close', () => {
       if (pendientes.get(clave)?.ws === ws) { pendientes.delete(clave); avisarPuente(); }
@@ -882,7 +936,70 @@ function aceptarWS(seguro) {
 }
 
 const urlPuente = `http://localhost:${PORT}/puente`;
-const abrirPuente = () => exec(`start "" "${urlPuente}"`);
+const abrirPuente = () => exec(`start "" "${urlPuente}"`, { windowsHide: true });
+
+// ---- Aspecto de aplicación: ventana propia del panel e ícono junto al reloj (ver bandeja.js) ----
+// Solo en el programa empaquetado; con "npm start" se usa el navegador como siempre.
+const CON_BANDEJA = EMPAQUETADO && !process.env.SIN_BANDEJA;
+let bandeja = null, ventanaProceso = null, ultimaVentana = 0, iconoPng = null;
+// Abrir la ventana del panel (como mucho una vez cada 5 s: evita ventanas repetidas)
+function abrirPanel() {
+  if (process.env.NO_ABRIR || Date.now() - ultimaVentana < 5000) return;
+  ultimaVentana = Date.now();
+  const nav = CON_BANDEJA && buscarNavegador();
+  if (!nav) return abrirPuente();
+  ventanaProceso = abrirVentana(nav, urlPuente, path.join(PRIVADO, `panel-perfil-${PORT}`));
+  ventanaProceso.on('error', () => abrirPuente());
+  ventanaProceso.on('exit', () => { ventanaProceso = null; });
+  ventanaProceso.unref();
+}
+// Mostrar el panel: si ya hay una ventana abierta, la bandeja la trae al frente
+function mostrarPanel() {
+  if (bandeja && puentes.size) bandeja.enviar('activar');
+  else abrirPanel();
+}
+// Lo que muestra el ícono de la bandeja al pasar el mouse y en su menú
+let avisoCerrarPanel = false, avisoVersion = '';
+function actualizarBandeja() {
+  if (!bandeja) return;
+  const enCurso = ['conectado', 'conectando', 'esperando'].includes(zoom.estado);
+  let texto = zoom.estado === 'conectado' ? `${zoom.cuenta ? zoom.cuenta + ': ' : ''}en la reunión (${lista.participantes.length} participantes)`
+    : enCurso ? 'Conectando a Zoom…'
+    : zoom.estado === 'error' ? 'Error al conectar con Zoom'
+    : 'Sin reunión';
+  if (pendientes.size) texto = `Dispositivo esperando aprobación · ${texto}`;
+  bandeja.enviar(`estado ${texto}`);
+  bandeja.enviar(`reunion ${enCurso ? 1 : 0}`);
+  if (actualizacion.nueva && avisoVersion !== actualizacion.nueva) {
+    avisoVersion = actualizacion.nueva;
+    bandeja.enviar(`aviso Hay una versión nueva (${actualizacion.nueva}). Abrí el panel para actualizar.`);
+  }
+}
+function iniciarAplicacion() {
+  if (!CON_BANDEJA) return;
+  bandeja = iniciarBandeja({
+    alAbrir: abrirPanel,
+    alSalir: alCerrar,
+    registro,
+  });
+  actualizarBandeja();
+  crearIcono(CARPETA).then(png => {
+    iconoPng = png;
+    if (!process.env.SIN_ACCESOS) {
+      return crearAccesos(CARPETA, PRIVADO).then(c => c && registro('Accesos directos creados en el escritorio y en el menú Inicio'));
+    }
+  }).catch(e => registro(`No se pudo preparar el ícono o los accesos directos: ${e.message}`));
+}
+// Cerraron la ventana del panel: el programa sigue (se avisa una vez)
+function alCerrarPuente() {
+  if (!bandeja || cerrando || puentes.size || avisoCerrarPanel) return;
+  avisoCerrarPanel = true;
+  bandeja.enviar('aviso Zoom Orador sigue funcionando. Para volver al panel, tocá este ícono; para cerrarlo, clic derecho → Salir.');
+}
+// Un dispositivo pide permiso y no hay ningún panel abierto: avisar
+function avisarPendiente() {
+  if (bandeja && !puentes.size) bandeja.enviar('aviso Un dispositivo quiere conectarse. Tocá acá para abrir el panel y aprobarlo.');
+}
 
 // ---- Actualizaciones (ver actualizar.js) ----
 // estado: '' | 'buscando' | 'descargando' | 'reiniciando' | 'error'
@@ -925,11 +1042,11 @@ async function actualizarPrograma() {
   registro('Actualización instalada: reiniciando el programa');
   // Cerrar todo lo de esta versión (motor, conexiones y puertos) y abrir la nueva
   cerrando = true;
-  if (motorProceso) { try { execFile('taskkill', ['/PID', String(motorProceso.pid), '/T', '/F']); } catch { /* ya cerrado */ } }
+  if (motorProceso) { try { execFile('taskkill', ['/PID', String(motorProceso.pid), '/T', '/F'], { windowsHide: true }); } catch { /* ya cerrado */ } }
   setTimeout(async () => {
     for (const ws of wss.clients) ws.terminate();
     for (const s of servidores) { s.close(); s.closeAllConnections?.(); }
-    await reiniciar(CARPETA, lanzadorNuevo);
+    await reiniciar(CARPETA, lanzadorNuevo, EN_FONDO);
     process.exit(0);
   }, 500);
 }
@@ -954,9 +1071,11 @@ async function iniciar() {
     if (reintentar(local)(err, PORT, '127.0.0.1')) return;
     if (err.code === 'EADDRINUSE') {
       // Ya hay uno abierto: solo abrir el navegador
-      console.log('El programa ya estaba abierto. Abriendo el puente…');
-      if (!process.env.NO_ABRIR) abrirPuente();
-      setTimeout(() => process.exit(0), 1500);
+      console.log('El programa ya estaba abierto. Mostrando el panel…');
+      // Se le pide a la copia que ya funciona que muestre su panel (o se abre el navegador)
+      fetch(`http://localhost:${PORT}/mostrar`, { signal: AbortSignal.timeout(3000) })
+        .catch(() => { if (!process.env.NO_ABRIR) abrirPuente(); })
+        .finally(() => setTimeout(() => process.exit(0), 300));
     } else {
       console.error(err);
     }
@@ -975,14 +1094,13 @@ async function iniciar() {
       for (const ip of ipsLocales()) console.log(`  Orador (en la red):    https://${ip}:${PORT_SEGURO}`);
       console.log(`\n  Huella del certificado: ${certificado.huella}\n`);
       if (!process.env.SIN_MOTOR) cerrarMotoresViejos().then(lanzarMotor);
-      if (process.env.ZO_REINICIO) {
-        // Después de actualizar: la pestaña del puente que estaba abierta se reconecta sola;
-        // si no hay ninguna en unos segundos, se abre una.
-        registro(`Programa actualizado a la versión ${VERSION_APP}`);
-        setTimeout(() => { if (!puentes.size && !process.env.NO_ABRIR) abrirPuente(); }, 8000);
-      } else if (!process.env.NO_ABRIR) abrirPuente(); // NO_ABRIR=1 para pruebas
+      iniciarAplicacion();
+      if (process.env.ZO_REINICIO) registro(`Programa actualizado a la versión ${VERSION_APP}`);
+      // Una sola ventana del panel: si quedó una abierta (el programa se reinició, se actualizó o
+      // se cayó), se reconecta sola en unos segundos y se reusa. Solo si no aparece, se abre una.
+      const espera = process.env.ZO_REINICIO ? 8000 : 3500;
+      setTimeout(() => { if (!puentes.size) abrirPanel(); }, espera); // NO_ABRIR=1 para pruebas
       if (EMPAQUETADO) {
-        if (!process.env.SIN_ACCESOS) crearAccesos(CARPETA, PRIVADO).then(c => c && registro('Accesos directos creados en el escritorio y en el menú Inicio'), e => registro(`No se pudieron crear los accesos directos: ${e.message}`));
         // Buscar versiones nuevas al arrancar y cada 6 horas
         setTimeout(buscarActualizacion, 10000);
         setInterval(buscarActualizacion, 6 * 3600000);
@@ -991,4 +1109,15 @@ async function iniciar() {
   });
 }
 
-iniciar();
+// Sin ventana negra: el programa empaquetado se vuelve a abrir a sí mismo en segundo plano
+// ("--fondo", sin consola) y esta copia termina. ZO_CONSOLA=1 lo deja en la ventana (para ver errores).
+const EN_FONDO = process.argv.includes('--fondo');
+// En segundo plano no hay ventana donde ver un error: queda en registro.txt
+if (EN_FONDO) process.on('uncaughtException', e => { registro(`Error inesperado: ${e && e.stack || e}`); process.exit(1); });
+if (EMPAQUETADO && !EN_FONDO && !process.env.ZO_CONSOLA) {
+  const hijo = spawn(process.execPath, [process.argv[1], '--fondo'], { detached: true, stdio: 'ignore', windowsHide: true, cwd: CARPETA });
+  hijo.on('spawn', () => { hijo.unref(); process.exit(0); });
+  hijo.on('error', e => { console.error('No se pudo abrir en segundo plano:', e.message); iniciar(); });
+} else {
+  iniciar();
+}

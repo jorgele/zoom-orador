@@ -60,7 +60,17 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
   directos (escritorio + menú Inicio) la primera vez (`privado/accesos.txt`).
 - `ZO_ACTUALIZACIONES=<url>` simula la API de GitHub; `SIN_ACCESOS=1`; `DESTINO=` y `VERSION_APP=`
   en build.mjs para armar copias de prueba en el scratchpad (probado así de punta a punta).
-- Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`.
+- 1.2.0 (`bandeja.js`): empaquetado corre con `--fondo` (se relanza detached sin consola; todo
+  execFile con windowsHide), ícono de bandeja = PowerShell -EncodedCommand con WinForms (stdin/stdout
+  por líneas; AppActivate('Zoom Orador') trae la ventana: el título del puente SIEMPRE empieza así),
+  panel = Edge `--app` con perfil `privado/panel-perfil-<puerto>`; al arrancar espera 3,5 s (8 s tras
+  actualizar) a que se reconecte una ventana existente antes de abrir otra; 2ª instancia → GET
+  `/mostrar`. Ícono generado en runtime (`zoom-orador.ico`, `/icono.png`) porque el actualizador
+  1.1.0 solo copia app.cjs+public+lanzador. Lanzador .cmd termina con `exit` (lo abren con cmd /K).
+  Accesos directos: node.exe app.cjs minimizado (marca `|2` en accesos.txt).
+- Ajustes por cuenta (`cuenta.ajustes`: escala, escalaCrono, modo, minutos, hora): se guardan
+  (1 s de espera) en la cuenta en uso o la última; se aplican al conectar (crono solo si está en cero).
+- Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`, `ZO_CONSOLA=1`, `SIN_BANDEJA=1`.
 
 ## Cómo probar (lecciones aprendidas)
 - **Nunca probar desde `dist/`** (es la carpeta que usa el usuario): copiar `app.cjs`+`public` a una

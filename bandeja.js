@@ -1,0 +1,190 @@
+// Aspecto de "aplicación de Windows" sin ejecutables propios (Smart App Control bloquea los .exe
+// sin firma): todo usa programas firmados que ya están en la PC.
+//  - Ícono junto al reloj (bandeja del sistema): un PowerShell oculto con Windows Forms.
+//    Se comunica con el programa por líneas de texto (entrada y salida estándar):
+//      programa → bandeja: "estado <texto>", "reunion 0|1", "activar", "aviso <texto>", "salir"
+//      bandeja → programa: "abrir" (no hay ventana del panel abierta), "salir"
+//    Si el programa se cierra (o se cae), la bandeja lo nota y se cierra sola.
+//  - Ventana del panel: Edge en "modo aplicación" (sin pestañas ni barra de direcciones).
+//  - Ícono del programa: se dibuja con System.Drawing y se guarda como .ico (accesos directos)
+//    y .png (ícono de la ventana del panel).
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn, execFile } from 'node:child_process';
+
+// Sin PSModulePath heredado (ver actualizar.js)
+const entorno = () => { const e = { ...process.env }; delete e.PSModulePath; return e; };
+const codificar = script => Buffer.from(script, 'utf16le').toString('base64'); // para -EncodedCommand
+const POWERSHELL = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass'];
+
+// Dibujo del ícono: cuadrado azul redondeado con una lista; el primer renglón con un punto amarillo
+// (la mano levantada que sube arriba de todo).
+const DIBUJO = String.raw`
+Add-Type -AssemblyName System.Drawing
+function Dibujar([int]$t) {
+  $b = New-Object System.Drawing.Bitmap $t, $t
+  $g = [System.Drawing.Graphics]::FromImage($b)
+  $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+  $g.Clear([System.Drawing.Color]::Transparent)
+  $w = $t - 1; $d = [Math]::Max(2, $t * 0.42)
+  $p = New-Object System.Drawing.Drawing2D.GraphicsPath
+  $p.AddArc(0, 0, $d, $d, 180, 90); $p.AddArc($w - $d, 0, $d, $d, 270, 90)
+  $p.AddArc($w - $d, $w - $d, $d, $d, 0, 90); $p.AddArc(0, $w - $d, $d, $d, 90, 90); $p.CloseFigure()
+  $g.FillPath((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 26, 95, 180))), $p)
+  $blanco = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::White)
+  $amarillo = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 255, 196, 30))
+  for ($i = 0; $i -lt 3; $i++) {
+    $h = $t * 0.15; $y = $t * 0.2 + $i * $t * 0.225
+    $g.FillEllipse($(if ($i -eq 0) { $amarillo } else { $blanco }), $t * 0.16, $y, $h, $h)
+    $g.FillRectangle($blanco, $t * 0.38, $y + $h * 0.2, $t * 0.46, $h * 0.6)
+  }
+  $g.Dispose()
+  return $b
+}
+`;
+
+const ejecutar = (args, entrada) => new Promise((ok, mal) => {
+  const p = execFile('powershell.exe', args, { windowsHide: true, timeout: 60000, env: entorno(), maxBuffer: 8 * 1024 * 1024 },
+    (e, salida) => (e ? mal(e) : ok(String(salida || ''))));
+  if (entrada) p.stdin.end(entrada);
+});
+
+// Crea zoom-orador.ico en la carpeta del programa y devuelve el PNG grande (para la ventana)
+export async function crearIcono(carpeta) {
+  const tamaños = [16, 24, 32, 48, 64, 256];
+  const salida = await ejecutar([...POWERSHELL, '-EncodedCommand', codificar(DIBUJO + `
+foreach ($t in @(${tamaños.join(',')})) {
+  $m = New-Object System.IO.MemoryStream
+  (Dibujar $t).Save($m, [System.Drawing.Imaging.ImageFormat]::Png)
+  [Console]::Out.WriteLine([Convert]::ToBase64String($m.ToArray()))
+}`)]);
+  const pngs = salida.trim().split(/\s+/).map(b => Buffer.from(b, 'base64'));
+  if (pngs.length !== tamaños.length) throw new Error('no se pudo dibujar el ícono');
+  // Formato .ico con imágenes PNG adentro (Windows Vista en adelante)
+  const cabecera = Buffer.alloc(6 + 16 * pngs.length);
+  cabecera.writeUInt16LE(0, 0); cabecera.writeUInt16LE(1, 2); cabecera.writeUInt16LE(pngs.length, 4);
+  let desplazamiento = cabecera.length;
+  pngs.forEach((png, i) => {
+    const o = 6 + 16 * i, t = tamaños[i];
+    cabecera.writeUInt8(t >= 256 ? 0 : t, o); cabecera.writeUInt8(t >= 256 ? 0 : t, o + 1);
+    cabecera.writeUInt16LE(1, o + 4); cabecera.writeUInt16LE(32, o + 6);
+    cabecera.writeUInt32LE(png.length, o + 8); cabecera.writeUInt32LE(desplazamiento, o + 12);
+    desplazamiento += png.length;
+  });
+  const destino = path.join(carpeta, 'zoom-orador.ico');
+  fs.writeFileSync(destino + '.nuevo', Buffer.concat([cabecera, ...pngs]));
+  fs.renameSync(destino + '.nuevo', destino);
+  return pngs[pngs.length - 1];
+}
+
+// Script del ícono junto al reloj
+const BANDEJA = DIBUJO + String.raw`
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName Microsoft.VisualBasic
+[Console]::InputEncoding = [System.Text.Encoding]::UTF8
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+[System.Windows.Forms.Application]::EnableVisualStyles()
+
+$n = New-Object System.Windows.Forms.NotifyIcon
+$n.Icon = [System.Drawing.Icon]::FromHandle((Dibujar 32).GetHicon())
+$n.Text = 'Zoom Orador'
+$menu = New-Object System.Windows.Forms.ContextMenuStrip
+$itEstado = $menu.Items.Add('Iniciando…'); $itEstado.Enabled = $false
+[void]$menu.Items.Add('-')
+$itAbrir = $menu.Items.Add('Abrir el panel')
+$itAbrir.Font = New-Object System.Drawing.Font($itAbrir.Font, [System.Drawing.FontStyle]::Bold)
+$itSalir = $menu.Items.Add('Salir de Zoom Orador')
+$n.ContextMenuStrip = $menu
+$n.Visible = $true
+
+$script:enReunion = $false
+$script:ultimoAbrir = [DateTime]::MinValue
+function Decir([string]$t) { [Console]::Out.WriteLine($t); [Console]::Out.Flush() }
+# Traer al frente la ventana del panel; si no hay ninguna, pedir que se abra
+function Activar {
+  try { [Microsoft.VisualBasic.Interaction]::AppActivate('Zoom Orador') }
+  catch {
+    if (([DateTime]::Now - $script:ultimoAbrir).TotalSeconds -gt 5) { $script:ultimoAbrir = [DateTime]::Now; Decir 'abrir' }
+  }
+}
+$itAbrir.add_Click({ Activar })
+$n.add_MouseClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { Activar } })
+$n.add_BalloonTipClicked({ Activar })
+$itSalir.add_Click({
+  if ($script:enReunion) {
+    $r = [System.Windows.Forms.MessageBox]::Show("Hay una reunión de Zoom en curso: si salís, el panel sale de la reunión y la pantalla del orador deja de actualizarse.` + '`n`n' + String.raw`¿Salir igual?", 'Zoom Orador', 'YesNo', 'Warning')
+    if ($r -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+  }
+  Decir 'salir'
+})
+
+function Terminar { $n.Visible = $false; $n.Dispose(); [System.Windows.Forms.Application]::Exit() }
+$script:tarea = [Console]::In.ReadLineAsync()
+$reloj = New-Object System.Windows.Forms.Timer
+$reloj.Interval = 200
+$reloj.add_Tick({
+  while ($script:tarea.IsCompleted) {
+    $l = $script:tarea.Result
+    if ($null -eq $l) { $reloj.Stop(); Terminar; return }  # el programa se cerró
+    $i = $l.IndexOf(' ')
+    $orden = if ($i -lt 0) { $l } else { $l.Substring(0, $i) }
+    $dato = if ($i -lt 0) { '' } else { $l.Substring($i + 1) }
+    switch ($orden) {
+      'estado'  { $itEstado.Text = $dato; $t = "Zoom Orador: $dato"; if ($t.Length -gt 63) { $t = $t.Substring(0, 62) + '…' }; $n.Text = $t }
+      'reunion' { $script:enReunion = ($dato -eq '1') }
+      'activar' { Activar }
+      'aviso'   { $n.ShowBalloonTip(6000, 'Zoom Orador', $dato, [System.Windows.Forms.ToolTipIcon]::Info) }
+      'salir'   { $reloj.Stop(); Terminar; return }
+    }
+    $script:tarea = [Console]::In.ReadLineAsync()
+  }
+})
+$reloj.Start()
+[System.Windows.Forms.Application]::Run()
+`;
+
+// Arranca el ícono junto al reloj. Si se cierra solo (por ejemplo, se reinició el Explorador de
+// Windows), se vuelve a abrir. Devuelve { enviar(linea), cerrar() }.
+export function iniciarBandeja({ alAbrir, alSalir, registro }) {
+  let proceso = null, cerrada = false, ultimo = {}, reintentos = 0;
+  const lanzar = () => {
+    proceso = spawn('powershell.exe', [...POWERSHELL, '-STA', '-WindowStyle', 'Hidden', '-EncodedCommand', codificar(BANDEJA)],
+      { windowsHide: true, env: entorno(), stdio: ['pipe', 'pipe', 'pipe'] });
+    proceso.stdin.on('error', () => { /* ya cerrada */ });
+    let resto = '';
+    proceso.stdout.on('data', d => {
+      resto += d.toString('utf8');
+      let i;
+      while ((i = resto.indexOf('\n')) >= 0) {
+        const linea = resto.slice(0, i).trim(); resto = resto.slice(i + 1);
+        if (linea === 'abrir') alAbrir();
+        if (linea === 'salir') alSalir();
+      }
+    });
+    let errores = '';
+    proceso.stderr.on('data', d => { errores = (errores + d).slice(-500); });
+    proceso.on('exit', codigo => {
+      proceso = null;
+      if (cerrada) return;
+      registro(`El ícono de la bandeja se cerró (código ${codigo}${errores ? ': ' + errores.replace(/\s+/g, ' ').trim() : ''})`);
+      if (++reintentos <= 5) setTimeout(() => { lanzar(); for (const l of Object.values(ultimo)) enviar(l); }, 3000);
+    });
+  };
+  const enviar = linea => {
+    const limpia = String(linea).replace(/[\r\n]+/g, ' ');
+    const clave = limpia.split(' ')[0];
+    if (['estado', 'reunion'].includes(clave)) ultimo[clave] = limpia; // se repiten si la bandeja se reinicia
+    if (proceso && proceso.stdin.writable) proceso.stdin.write(limpia + '\n', 'utf8');
+  };
+  lanzar();
+  return { enviar, cerrar: () => { cerrada = true; enviar('salir'); } };
+}
+
+// Edge (o Chrome) en "modo aplicación": una ventana propia, sin pestañas ni barra de direcciones
+export function abrirVentana(navegador, url, perfil) {
+  return spawn(navegador, [
+    `--app=${url}`, `--user-data-dir=${perfil}`, '--window-size=1060,900',
+    '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-extensions',
+    '--disable-features=Translate,msEdgeSidebarV2,EdgeCollections',
+  ], { stdio: 'ignore', detached: true });
+}

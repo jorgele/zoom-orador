@@ -2,7 +2,8 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<title>Zoom → Orador</title>
+<title>Zoom Orador</title>
+<link rel="icon" href="/icono.png">
 <style>
   :root { color-scheme: light; --borde: #e3e6ea; --suave: #f6f7f9; --texto2: #5b6470; }
   * { box-sizing: border-box; }
@@ -121,7 +122,7 @@
   <span id="enReunionCtrl" hidden><button type="button" id="salir">Salir de la reunión</button></span>
 </div>
 
-<div id="versionNueva" class="pendiente" hidden><b>Hay una versión nueva del programa.</b> Cerrá la ventana negra y abrí de nuevo <b>Iniciar Zoom Orador.cmd</b> para usarla.</div>
+<div id="versionNueva" class="pendiente" hidden><b>Hay una versión nueva del programa en la carpeta.</b> Para usarla, salí de Zoom Orador (clic derecho en su ícono junto al reloj → <b>Salir</b>) y abrilo de nuevo.</div>
 
 <!-- Versión nueva publicada en GitHub -->
 <div id="actualizacion" class="pendiente" hidden>
@@ -390,11 +391,13 @@ function conectarServidor() {
     const m = JSON.parse(e.data);
     // Si el programa se reinició o actualizó, recargar para usar el código nuevo
     if (m.tipo === 'version') { if (version && version !== m.v) location.reload(); version = m.v; return; }
+    // El programa se cierra (Salir): esta ventana se cierra con él
+    if (m.tipo === 'cerrar') { window.close(); return; }
     if (m.tipo === 'alerta') { $('llamarAtencion').classList.remove('aviso'); void $('llamarAtencion').offsetWidth; $('llamarAtencion').classList.add('aviso'); return; }
     if (m.tipo === 'estado') { mostrarControles(m); if (m.zoom) mostrarZoom(m.zoom, m.motorListo, m); }
   };
   ws.onclose = () => {
-    estado('Sin conexión con el programa. ¿Está abierta la ventana negra? Reintentando…');
+    estado('Sin conexión con el programa. Reintentando… (si no vuelve, abrí Zoom Orador de nuevo)');
     setTimeout(conectarServidor, 2000);
   };
 }
@@ -469,7 +472,8 @@ function mostrarDispositivos({ pendientes, aprobados }) {
     el('button', { type: 'button', className: 'rechazar', textContent: 'Rechazar',
       onclick: () => enviar({ tipo: 'dispositivo', accion: 'rechazar', clave: p.clave }) }),
   )));
-  document.title = pendientes.length ? `(${pendientes.length}) Dispositivo esperando · Zoom → Orador` : 'Zoom → Orador';
+  // El título empieza siempre igual: así el ícono de la bandeja encuentra esta ventana
+  document.title = pendientes.length ? `Zoom Orador · (${pendientes.length}) dispositivo esperando` : 'Zoom Orador';
 
   // Lista compacta: conectados primero; de cada uno, rol, código e IP
   const orden = aprobados.slice().sort((a, b) => (b.conectado - a.conectado) || a.rol.localeCompare(b.rol));
@@ -595,7 +599,7 @@ $('salir').onclick = () => enviar({ tipo: 'zoom', accion: 'salir' });
 // Conectar: se le pide al programa, que entra con el motor de Zoom
 $('formReunion').onsubmit = e => {
   e.preventDefault();
-  if (!ws || ws.readyState !== 1) return estado('Sin conexión con el programa. ¿Está abierta la ventana negra?');
+  if (!ws || ws.readyState !== 1) return estado('Sin conexión con el programa. Abrí Zoom Orador de nuevo.');
   // Los datos de la reunión quedan guardados en la cuenta elegida (los guarda el programa)
   const c = cuentas.find(x => x.id === $('cuenta').value);
   if (c) Object.assign(c, { reunion: $('reunion').value.replace(/\D/g, ''), clave: $('clave').value.trim(), nombreReunion: $('nombre').value.trim() });
