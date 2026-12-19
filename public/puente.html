@@ -83,6 +83,11 @@
   .pendiente { margin-bottom: .8rem; padding: .9rem 1rem; border: 2px solid #e0a800; background: #fff8db; border-radius: 12px; }
   .pendiente .codigo { font-size: 1.8rem; font-weight: 800; letter-spacing: .15em; }
   .pendiente button { margin: .5rem .4rem 0 0; }
+  .pendiente label { display: block; margin-top: .6rem; font-weight: 600; }
+  .pendiente input { width: 100%; max-width: 22rem; margin-top: .25rem; padding: .45rem .6rem; font-size: 1rem; border: 1px solid #c9ced6; border-radius: 8px; }
+  .dispositivos .nombreDisp { font-weight: 700; }
+  .dispositivos .equipo { color: #8a929c; font-size: .85rem; }
+  #cambioIP { margin-bottom: .8rem; padding: .9rem 1rem; border: 2px solid #c62828; background: #fdecec; border-radius: 12px; }
   .aceptar { background: #1a7f37; color: #fff; border-color: #1a7f37; }
   .rechazar { background: #c62828; color: #fff; border-color: #c62828; }
   .pendiente .asistente { background: #6a1b9a; color: #fff; border-color: #6a1b9a; }
@@ -133,6 +138,7 @@
 </div>
 
 <!-- Dispositivos nuevos que piden conectarse (arriba de todo, para verlos enseguida) -->
+<div id="cambioIP" hidden></div>
 <div id="pendientes"></div>
 
 <!-- Cuentas de Zoom: una por congregación (cada una con su app de Zoom) -->
@@ -457,35 +463,72 @@ const el = (tag, props = {}, ...hijos) => {
   e.append(...hijos);
   return e;
 };
-function mostrarDispositivos({ pendientes, aprobados }) {
-  $('pendientes').replaceChildren(...pendientes.map(p => el('div', { className: 'pendiente' },
-    el('b', { textContent: 'Un dispositivo nuevo quiere conectarse' }),
-    el('div', { textContent: `${p.nombre} · IP ${p.ip}` }),
-    el('div', { textContent: 'Código que muestra ese dispositivo:' }),
-    el('div', { className: 'codigo', textContent: p.codigo }),
-    el('button', { type: 'button', className: 'aceptar', textContent: 'Aceptar como orador',
-      title: 'Solo ve la pantalla del orador',
-      onclick: () => enviar({ tipo: 'dispositivo', accion: 'aceptar', rol: 'orador', clave: p.clave }) }),
-    el('button', { type: 'button', className: 'asistente', textContent: 'Aceptar como asistente',
-      title: 'Maneja el cronómetro y los mensajes (sin acceso a Zoom)',
-      onclick: () => enviar({ tipo: 'dispositivo', accion: 'aceptar', rol: 'asistente', clave: p.clave }) }),
-    el('button', { type: 'button', className: 'rechazar', textContent: 'Rechazar',
-      onclick: () => enviar({ tipo: 'dispositivo', accion: 'rechazar', clave: p.clave }) }),
-  )));
+// Lo que el anfitrión escribe como nombre de un dispositivo pendiente (sobrevive a cada actualización de la lista)
+const nombresEscritos = new Map();
+let ultimosDispositivos = '';
+function mostrarDispositivos(d) {
+  // Solo se redibuja si cambió algo (así no se pierde lo que se está escribiendo)
+  const firma = JSON.stringify(d);
+  if (firma === ultimosDispositivos) return;
+  ultimosDispositivos = firma;
+  const { pendientes, aprobados } = d;
+  const activo = document.activeElement && document.activeElement.dataset.clave;
+  for (const k of [...nombresEscritos.keys()]) if (!pendientes.some(p => p.clave === k)) nombresEscritos.delete(k);
+  $('pendientes').replaceChildren(...pendientes.map(p => {
+    const campo = el('input', { type: 'text', maxLength: 40, placeholder: 'Ej.: Tablet del orador', autocomplete: 'off',
+      value: nombresEscritos.has(p.clave) ? nombresEscritos.get(p.clave) : (p.nombre || ''),
+      oninput: () => nombresEscritos.set(p.clave, campo.value) });
+    campo.dataset.clave = p.clave;
+    const aceptar = rol => enviar({ tipo: 'dispositivo', accion: 'aceptar', rol, clave: p.clave, nombre: campo.value.trim() || p.equipo });
+    return el('div', { className: 'pendiente' },
+      el('b', { textContent: 'Un dispositivo nuevo quiere conectarse' }),
+      el('div', { textContent: `${p.equipo} · IP ${p.ip}` }),
+      el('div', { textContent: 'Código que muestra ese dispositivo:' }),
+      el('div', { className: 'codigo', textContent: p.codigo }),
+      el('label', {}, 'Nombre para reconocerlo', campo),
+      el('button', { type: 'button', className: 'aceptar', textContent: 'Aceptar como orador',
+        title: 'Solo ve la pantalla del orador', onclick: () => aceptar('orador') }),
+      el('button', { type: 'button', className: 'asistente', textContent: 'Aceptar como asistente',
+        title: 'Maneja el cronómetro y los mensajes (sin acceso a Zoom)', onclick: () => aceptar('asistente') }),
+      el('button', { type: 'button', className: 'rechazar', textContent: 'Rechazar',
+        onclick: () => enviar({ tipo: 'dispositivo', accion: 'rechazar', clave: p.clave }) }),
+    );
+  }));
+  if (activo) { const c = document.querySelector(`#pendientes input[data-clave="${activo}"]`); if (c) { c.focus(); c.setSelectionRange(c.value.length, c.value.length); } }
   // El título empieza siempre igual: así el ícono de la bandeja encuentra esta ventana
   document.title = pendientes.length ? `Zoom Orador · (${pendientes.length}) dispositivo esperando` : 'Zoom Orador';
 
-  // Lista compacta: conectados primero; de cada uno, rol, código e IP
-  const orden = aprobados.slice().sort((a, b) => (b.conectado - a.conectado) || a.rol.localeCompare(b.rol));
-  $('aprobados').replaceChildren(...(orden.length ? orden.map(a => el('li', { className: a.conectado ? '' : 'apagado' },
+  // Lista compacta: conectados primero; de cada uno, nombre, rol, código, IP y tipo de aparato
+  const orden = aprobados.slice().sort((a, b) => (b.conectado - a.conectado) || a.rol.localeCompare(b.rol) || a.nombre.localeCompare(b.nombre, 'es'));
+  $('aprobados').replaceChildren(...(orden.length ? orden.map(a => el('li', { className: a.conectado ? '' : 'apagado',
+      title: `Código ${a.codigo} · ${a.equipo || ''} · IP ${a.ip}` },
     el('span', { className: a.conectado ? 'enlinea' : 'fuera', textContent: a.conectado ? '● ' : '○ ' }),
+    el('span', { className: 'nombreDisp', textContent: a.nombre + ' ' }),
     el('span', { className: `rol ${a.rol}`, textContent: a.rol === 'asistente' ? 'Asistente' : 'Orador' }),
-    ` ${a.codigo} · ${a.ip} `,
+    el('span', { className: 'equipo', textContent: ` ${a.codigo} · ${a.ip} ` }),
+    el('button', { type: 'button', textContent: 'Cambiar nombre',
+      onclick: () => {
+        const n = prompt(`Nombre del dispositivo (ahora: ${a.nombre}):`, a.nombre);
+        if (n && n.trim() && n.trim() !== a.nombre) enviar({ tipo: 'dispositivo', accion: 'renombrar', id: a.id, nombre: n.trim() });
+      } }),
     el('button', { type: 'button', textContent: a.rol === 'asistente' ? 'Pasar a orador' : 'Pasar a asistente',
       onclick: () => enviar({ tipo: 'dispositivo', accion: 'cambiarRol', id: a.id, rol: a.rol === 'asistente' ? 'orador' : 'asistente' }) }),
     el('button', { type: 'button', textContent: 'Quitar',
-      onclick: () => { if (confirm(`¿Quitar el dispositivo ${a.codigo}? Tendrá que pedir acceso de nuevo.`)) enviar({ tipo: 'dispositivo', accion: 'quitar', id: a.id }); } }),
+      onclick: () => { if (confirm(`¿Quitar «${a.nombre}»? Se le cierra la sesión y, para volver, tendrá que pedir acceso de nuevo.`)) enviar({ tipo: 'dispositivo', accion: 'quitar', id: a.id }); } }),
   )) : [el('li', { textContent: 'Ningún dispositivo aprobado todavía.' })]));
+}
+
+// La IP de esta PC cambió desde la última vez: los dispositivos tienen que volver a conectarse
+let cambioIPVisto = false;
+function mostrarCambioIP(c) {
+  const caja = $('cambioIP');
+  caja.hidden = !c || cambioIPVisto;
+  if (caja.hidden || caja.childElementCount) return;
+  caja.append(
+    el('b', { textContent: `La dirección de esta PC cambió (antes ${c.antes}, ahora ${c.ahora}).` }),
+    el('div', { textContent: 'Las tablets y teléfonos ya aprobados no la van a encontrar: hay que volver a escanear el código QR en cada uno y aprobarlos de nuevo (y quitar los viejos de la lista). Para que no vuelva a pasar, pedí a quien maneja el router que le reserve una IP fija a esta PC.' }),
+    el('button', { type: 'button', textContent: 'Entendido', style: 'margin-top:.5rem', onclick: () => { cambioIPVisto = true; caja.hidden = true; } }),
+  );
 }
 
 let cronoActual = null, cronoRecibido = 0;
@@ -500,6 +543,7 @@ function mostrarControles(m) {
   oradoresAntes = n;
 
   if (m.dispositivos) mostrarDispositivos(m.dispositivos);
+  mostrarCambioIP(m.cambioIP);
   $('versionNueva').hidden = !m.versionNueva;
   if (m.actualizacion) mostrarActualizacion(m.actualizacion, m.zoom);
   cronoActual = m.crono; cronoRecibido = performance.now();

@@ -35,6 +35,8 @@
   .codigoDisp { display: inline-block; margin-right: .6rem; padding: 0 .45rem; border-radius: 5px;
                 background: #333; color: #ffd54a; font-weight: 700; font-variant-numeric: tabular-nums; }
   .codigoDisp:empty { display: none; }
+  .nombrePropio { margin-right: .6rem; color: #ddd; font-weight: 600; }
+  .nombrePropio:empty { display: none; }
   .pantallaOk { margin-right: .5rem; color: #ffd54a; }
   #avisoReunion { color: #e66; }
 
@@ -146,11 +148,20 @@
 
   /* ================= Comunes ================= */
   #bloqueo { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 20; background: #111; display: flex;
-             align-items: center; justify-content: center; text-align: center; padding: 2rem; }
+             text-align: center; padding: 2rem; overflow-y: auto; }
+  #bloqueo > div { margin: auto; } /* centrado, y con desplazamiento si no entra (teclado abierto) */
   #bloqueo h1 { font-size: 1.8rem; font-size: clamp(1.6rem, 5vw, 3rem); margin: 0 0 1rem; }
   #bloqueo p { font-size: 1.2rem; color: #bbb; }
   #bloqueoCodigo { font-size: 4.5rem !important; font-size: clamp(3rem, 14vw, 8rem) !important;
                    font-weight: 800; letter-spacing: .15em; color: #ffd54a !important; margin: 1rem 0 0; }
+  #bloqueoPC { font-size: 1rem !important; color: #888 !important; }
+  #formNombre { margin-top: 1.5rem; }
+  #formNombre label { display: block; color: #bbb; font-size: 1.1rem; margin-bottom: .5rem; }
+  #formNombre input { font-size: 1.2rem; padding: .5rem .7rem; border-radius: 8px; border: 1px solid #555;
+                      background: #222; color: #fff; width: 16rem; max-width: 70vw; }
+  #formNombre button { font-size: 1.1rem; padding: .5rem 1rem; margin-left: .4rem; border-radius: 8px; border: 0;
+                       background: #2e7d32; color: #fff; }
+  #nombreEnviado { color: #8c8; margin-top: .5rem; min-height: 1.4em; }
   #errorJS { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: #900; color: #fff;
              padding: .4rem .8rem; font-size: 14px; }
 </style>
@@ -163,7 +174,7 @@
 <div id="vistaOrador" hidden>
   <!-- Datos y ajustes: ocultos; se muestran manteniendo apretada la pantalla 2 segundos -->
   <div id="barraOrador">
-    <span class="barraGrupo"><span class="codigoDisp" title="Código de este dispositivo"></span><span class="pantallaOk" title="La pantalla se mantiene encendida" hidden>☀</span><span id="resumen">—</span><span id="avisoReunion"></span></span>
+    <span class="barraGrupo"><span class="codigoDisp" title="Código de este dispositivo"></span><span class="nombrePropio"></span><span class="pantallaOk" title="La pantalla se mantiene encendida" hidden>☀</span><span id="resumen">—</span><span id="avisoReunion"></span></span>
     <span class="barraGrupo">
       <span class="etiqueta">Letra</span>
       <button type="button" id="menos" title="Letra más chica">A−</button>
@@ -198,7 +209,7 @@
 <!-- ================= Vista ASISTENTE (maneja cronómetro y mensajes) ================= -->
 <div id="vistaAsistente" hidden>
   <div class="cabecera">
-    <span><span class="codigoDisp" title="Código de este dispositivo"></span><span class="pantallaOk" title="La pantalla se mantiene encendida" hidden>☀</span><b>Asistente</b></span>
+    <span><span class="codigoDisp" title="Código de este dispositivo"></span><span class="nombrePropio"></span><span class="pantallaOk" title="La pantalla se mantiene encendida" hidden>☀</span><b>Asistente</b></span>
     <span id="aResumen">—</span>
   </div>
 
@@ -250,6 +261,12 @@
     <h1 id="bloqueoTitulo">Conectando…</h1>
     <p id="bloqueoTexto"></p>
     <p id="bloqueoCodigo"></p>
+    <form id="formNombre" hidden>
+      <label for="campoNombre">¿Cómo se llama este dispositivo?</label>
+      <input type="text" id="campoNombre" maxlength="40" autocomplete="off" placeholder="Ej.: Tablet del orador"><button type="submit">Enviar</button>
+      <div id="nombreEnviado"></div>
+    </form>
+    <p id="bloqueoPC"></p>
   </div>
 </div>
 
@@ -310,12 +327,31 @@ function mostrarVista(nuevoRol) {
   document.title = rol === 'asistente' ? 'Asistente · Zoom → Orador' : 'Pantalla del orador';
   mantenerEncendida();
 }
-function bloquear(titulo, texto, codigo) {
+function bloquear(titulo, texto, codigo, conNombre) {
   $('bloqueoTitulo').textContent = titulo;
   $('bloqueoTexto').textContent = texto || '';
   $('bloqueoCodigo').textContent = codigo || '';
+  $('formNombre').hidden = !conNombre;
+  if (!conNombre) $('bloqueoPC').textContent = '';
   $('bloqueo').hidden = false;
 }
+// Nombre coloquial de este dispositivo: lo pone el anfitrión (o lo propone quien lo tiene mientras
+// espera la aprobación). Se recuerda en este navegador y se muestra junto al código.
+function nombrePropio() { return localStorage.getItem('orador_nombre') || ''; }
+function mostrarNombrePropio(n) {
+  if (n) localStorage.setItem('orador_nombre', n);
+  Array.prototype.forEach.call(document.querySelectorAll('.nombrePropio'), x => { x.textContent = n || ''; });
+  if (n) document.title = (rol === 'asistente' ? 'Asistente' : 'Orador') + ' · ' + n;
+}
+$('formNombre').onsubmit = e => {
+  e.preventDefault();
+  const n = $('campoNombre').value.trim().slice(0, 40);
+  if (!n || !ws || ws.readyState !== 1) return;
+  localStorage.setItem('orador_nombre', n);
+  ws.send(JSON.stringify({ tipo: 'nombre', nombre: n }));
+  $('nombreEnviado').textContent = '✓ El anfitrión ya ve este nombre';
+  $('campoNombre').blur();
+};
 
 // ==================================================================
 // Cronómetro (misma lógica en el puente). Modos: 'asc' hacia adelante, 'reg' regresiva,
@@ -622,7 +658,7 @@ function conectar() {
     // La vista que pide la página solo cuenta en la propia PC del anfitrión (pruebas);
     // en la red, el rol lo decide el servidor según lo que aprobó el anfitrión.
     nuevo.send(JSON.stringify({ tipo: 'hola', vista: location.pathname === '/asistente' ? 'asistente' : 'orador',
-      id: idDispositivo(), nombre: nombreDispositivo() }));
+      id: idDispositivo(), equipo: nombreDispositivo(), nombre: nombrePropio() }));
   };
   nuevo.onmessage = e => {
     if (ws !== nuevo) return;
@@ -640,10 +676,19 @@ function conectar() {
       version = m.v;
       return;
     }
-    if (m.tipo === 'rol') { mostrarVista(m.rol); sinConexion(false); return; }
+    if (m.tipo === 'rol') {
+      mostrarVista(m.rol); sinConexion(false);
+      if (m.nombre) mostrarNombrePropio(m.nombre);
+      if (m.servidor) Array.prototype.forEach.call(document.querySelectorAll('.codigoDisp'), x => { x.title = 'Código de este dispositivo · conectado a la PC ' + m.servidor; });
+      return;
+    }
+    if (m.tipo === 'nombre') { mostrarNombrePropio(m.nombre); return; }
     if (m.tipo === 'pendiente') {
-      return bloquear('Esperando aprobación',
-        'El anfitrión tiene que aceptar este dispositivo en su PC. Verificá que vea este mismo código:', m.codigo);
+      bloquear('Esperando aprobación',
+        'El anfitrión tiene que aceptar este dispositivo en su PC. Verificá que vea este mismo código:', m.codigo, true);
+      if (!$('campoNombre').value) $('campoNombre').value = m.nombre || '';
+      $('bloqueoPC').textContent = m.servidor ? 'PC del anfitrión: ' + m.servidor : '';
+      return;
     }
     if (m.tipo === 'rechazado') { detenido = true; return bloquear('Dispositivo rechazado', 'El anfitrión no aceptó este dispositivo.'); }
     if (m.tipo === 'revocado') { detenido = true; return bloquear('Dispositivo quitado', 'El anfitrión quitó este dispositivo. Recargá la página para volver a pedir acceso.'); }

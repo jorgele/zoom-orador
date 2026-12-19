@@ -19,6 +19,11 @@ mensajes que manejan el **anfitrión** (puente) y los **asistentes**. Todo en es
 - **Dispositivos** (`public/dispositivo.html`): orador (solo ve) o asistente (cronómetro, mensajes,
   alerta, destacar, tamaños). El ROL lo asigna el anfitrión al aprobar y lo impone el servidor en cada
   orden. Identidad = id aleatorio en localStorage (el servidor guarda solo su SHA-256) + código de 4 cifras.
+  1.3.0: cada aprobado tiene `nombre` (coloquial, lo pone el anfitrión al aprobar o con "Cambiar nombre";
+  el dispositivo lo propone mientras espera con `{tipo:'nombre'}` y lo guarda en localStorage `orador_nombre`)
+  y `equipo` (tipo de aparato detectado). `rol`/`pendiente` llevan `nombre` y `servidor` (os.hostname()).
+  `privado/red.json` guarda la última IP: si cambia y hay aprobados, el panel avisa (`cambioIP`), porque
+  localStorage es por origen (IP) y los dispositivos pierden su identidad.
 - `certificados.js`: autoridad propia (10 años) con **Name Constraints** (solo IPs privadas y localhost)
   + certificado de servidor (800 días, se renueva si cambia la IP). `VERSION_CERT = 3` en server.js.
 

@@ -49,11 +49,14 @@ tocar las cuentas ni los dispositivos aprobados. Solo se puede actualizar fuera 
    pasos para Android, iPhone/iPad, Windows o Mac. Se hace una vez por dispositivo.
 5. **Aprobar el dispositivo** (solo la primera vez): el dispositivo ve un código de 4 cifras y
    el puente muestra arriba "Un dispositivo nuevo quiere conectarse" con el mismo código.
-   Elegir **Aceptar como orador** (solo ve la pantalla), **Aceptar como asistente** (además
+   Ponerle un **nombre** para reconocerlo (quien tiene el dispositivo puede proponerlo mientras
+   espera) y elegir **Aceptar como orador** (solo ve la pantalla), **Aceptar como asistente** (además
    maneja el cronómetro y los mensajes, sin acceso a Zoom) o **Rechazar**. El dispositivo entra
    siempre en el rol asignado; el servidor lo impone. Los aprobados quedan en
-   `dispositivos.json` y en "Pantalla del orador → Dispositivos aprobados" se les puede cambiar
-   el rol o quitarlos.
+   `dispositivos.json` y en la lista de dispositivos del panel se les puede cambiar el nombre o el
+   rol, o quitarlos (se les cierra la sesión). Cada dispositivo muestra su nombre arriba. Si cambia
+   la IP de la PC, el panel avisa: hay que volver a escanear el QR (conviene reservarle una IP fija
+   en el router).
 6. Desde el puente (o un asistente) se manejan el cronómetro y los mensajes, y el botón
    **🔴 Llamar la atención** hace destellar en rojo la pantalla del orador.
 

@@ -433,7 +433,8 @@ let aprobados = (() => {
   let lista = [];
   try { lista = JSON.parse(fs.readFileSync(ARCHIVO_DISP, 'utf8')); } catch { /* vacío */ }
   const porHuella = new Map(); // un rol por dispositivo (si había repetidos, queda el último)
-  for (const a of lista) porHuella.set(a.huella, { rol: 'orador', ...a });
+  // Versiones anteriores a la 1.3.0 guardaban en "nombre" el tipo de aparato (ej. "Android · Chrome")
+  for (const a of lista) porHuella.set(a.huella, { rol: 'orador', equipo: a.equipo || a.nombre, ...a });
   return [...porHuella.values()];
 })();
 const guardarAprobados = () => fs.writeFileSync(ARCHIVO_DISP, JSON.stringify(aprobados, null, 2));
@@ -441,9 +442,11 @@ const huellaDe = id => crypto.createHash('sha256').update(id).digest('hex');
 // Código de 4 cifras que se ve en ambas pantallas, para saber qué dispositivo se aprueba
 const codigoDe = h => String(parseInt(h.slice(0, 8), 16) % 10000).padStart(4, '0');
 const idPublico = a => a.huella.slice(0, 16);
+const NOMBRE_PC = textoLimpio(os.hostname(), 40);   // los dispositivos ven a qué PC se conectan
+const nombreDisp = t => textoLimpio(t, 40);          // nombre coloquial ("Tablet del orador")
 
 const clientes = new Set();   // dispositivos aprobados y conectados (ws.huella, ws.rol)
-const pendientes = new Map(); // clave → { ws, huella, nombre, ip, codigo }
+const pendientes = new Map(); // clave → { ws, huella, nombre (propuesto), equipo, ip, codigo }
 const rechazados = new Set(); // huellas rechazadas mientras el programa está abierto
 const MAX_PENDIENTES = 10;      // en total
 const MAX_PENDIENTES_POR_IP = 2; // así nadie puede ocupar todos los lugares de espera
@@ -479,12 +482,13 @@ function avisarPuente() {
   const texto = JSON.stringify({
     ...estado(),
     dispositivos: {
-      pendientes: [...pendientes].map(([clave, p]) => ({ clave, nombre: p.nombre, ip: p.ip, codigo: p.codigo })),
+      pendientes: [...pendientes].map(([clave, p]) => ({ clave, nombre: p.nombre, equipo: p.equipo, ip: p.ip, codigo: p.codigo })),
       aprobados: aprobados.map(a => ({
-        id: idPublico(a), rol: a.rol, nombre: a.nombre, ip: conectados.get(a.huella) || a.ip, desde: a.desde, conectado: conectados.has(a.huella),
+        id: idPublico(a), rol: a.rol, nombre: a.nombre, equipo: a.equipo, ip: conectados.get(a.huella) || a.ip, desde: a.desde, conectado: conectados.has(a.huella),
         codigo: codigoDe(a.huella),
       })),
     },
+    cambioIP,
     zoom, motorListo: !!(motorWs && motorWs.readyState === 1),
     versionNueva: hayVersionNueva(),
     actualizacion,
@@ -503,16 +507,17 @@ function procesarDispositivo(m) {
   const p = pendientes.get(m.clave);
   if (m.accion === 'aceptar' && p && ROLES.includes(m.rol)) {
     pendientes.delete(m.clave);
-    aprobados.push({ huella: p.huella, rol: m.rol, nombre: p.nombre, ip: p.ip, desde: new Date().toISOString() });
+    const nombre = nombreDisp(m.nombre) || p.nombre || p.equipo;
+    aprobados.push({ huella: p.huella, rol: m.rol, nombre, equipo: p.equipo, ip: p.ip, desde: new Date().toISOString() });
     guardarAprobados();
-    p.ws.rol = m.rol;
-    registro(`Aprobado como ${m.rol}: ${p.nombre} (${p.ip})`);
+    Object.assign(p.ws, { rol: m.rol, nombre });
+    registro(`Aprobado como ${m.rol}: ${nombre} (${p.equipo}, ${p.ip})`);
     admitir(p.ws);
   }
   if (m.accion === 'rechazar' && p) {
     pendientes.delete(m.clave);
     rechazados.add(p.huella);
-    registro(`Rechazado: ${p.nombre} (${p.ip})`);
+    registro(`Rechazado: ${p.nombre || p.equipo} (${p.ip})`);
     p.ws.send(JSON.stringify({ tipo: 'rechazado' }));
     p.ws.close();
   }
@@ -521,6 +526,15 @@ function procesarDispositivo(m) {
     aprobados = aprobados.filter(x => x !== a);
     guardarAprobados();
     desconectar(a.huella, { tipo: 'revocado' });
+    registro(`Quitado: ${a.nombre}`);
+  }
+  if (m.accion === 'renombrar' && a && nombreDisp(m.nombre)) {
+    const antes = a.nombre;
+    a.nombre = nombreDisp(m.nombre);
+    guardarAprobados();
+    // El dispositivo lo ve en el acto (y lo recuerda para proponerlo si alguna vez pide acceso de nuevo)
+    for (const w of clientes) if (w.huella === a.huella) { w.nombre = a.nombre; w.send(JSON.stringify({ tipo: 'nombre', nombre: a.nombre })); }
+    registro(`Renombrado: ${antes} → ${a.nombre}`);
   }
   if (m.accion === 'cambiarRol' && a && ROLES.includes(m.rol) && a.rol !== m.rol) {
     a.rol = m.rol;
@@ -814,7 +828,7 @@ const ORDENES_ASISTENTE = ['crono', 'mensaje', 'borrarMensaje', 'alerta', 'escal
 
 function admitir(ws) {
   // Primero se le dice al dispositivo en qué rol entra: la página muestra esa vista
-  ws.send(JSON.stringify({ tipo: 'rol', rol: ws.rol, codigo: codigoDe(ws.huella) }));
+  ws.send(JSON.stringify({ tipo: 'rol', rol: ws.rol, codigo: codigoDe(ws.huella), nombre: ws.nombre, servidor: NOMBRE_PC }));
   clientes.add(ws);
   registro(`Conectado: ${quien(ws)}`);
   ws.on('close', (codigo, motivo) => {
@@ -853,13 +867,15 @@ function conectarDispositivo(ws, req, esEstaPC) {
     try { m = JSON.parse(msg); } catch { return ws.close(); }
     if (m.tipo !== 'hola' || !/^[a-f0-9]{64}$/.test(m.id || '')) return ws.close();
     const huella = huellaDe(m.id);
-    const nombre = String(m.nombre || 'Dispositivo').replace(/[^\p{L}\p{N} ·.,()-]/gu, '').slice(0, 60);
-    Object.assign(ws, { huella, nombre, ip, puerto: req.socket.remotePort });
+    // equipo: tipo de aparato que detecta la página; nombre: el que propone quien tiene el dispositivo
+    const equipo = String(m.equipo || m.nombre || 'Dispositivo').replace(/[^\p{L}\p{N} ·.,()-]/gu, '').slice(0, 60);
+    const propuesto = m.equipo ? nombreDisp(m.nombre) : '';
+    Object.assign(ws, { huella, nombre: propuesto || equipo, ip, puerto: req.socket.remotePort });
 
     // La propia PC del anfitrión no necesita aprobación (vista de prueba de cualquiera de los dos roles)
-    if (esEstaPC) { ws.rol = ROLES.includes(m.vista) ? m.vista : 'orador'; return admitir(ws); }
+    if (esEstaPC) { Object.assign(ws, { rol: ROLES.includes(m.vista) ? m.vista : 'orador', nombre: 'Esta PC' }); return admitir(ws); }
     const aprobado = aprobados.find(a => a.huella === huella);
-    if (aprobado) { ws.rol = aprobado.rol; return admitir(ws); }
+    if (aprobado) { Object.assign(ws, { rol: aprobado.rol, nombre: aprobado.nombre }); return admitir(ws); }
     if (rechazados.has(huella)) { ws.send(JSON.stringify({ tipo: 'rechazado' })); return ws.close(); }
 
     // El mismo dispositivo esperando en otra pestaña: se reemplaza
@@ -872,10 +888,19 @@ function conectarDispositivo(ws, req, esEstaPC) {
 
     const clave = crypto.randomBytes(8).toString('hex');
     const codigo = codigoDe(huella);
-    pendientes.set(clave, { ws, huella, nombre, ip, codigo });
-    ws.send(JSON.stringify({ tipo: 'pendiente', codigo }));
+    const pendiente = { ws, huella, nombre: propuesto, equipo, ip, codigo };
+    pendientes.set(clave, pendiente);
+    ws.send(JSON.stringify({ tipo: 'pendiente', codigo, nombre: propuesto, servidor: NOMBRE_PC }));
     avisarPendiente();
-    registro(`Esperando aprobación: ${nombre} (${ip}:${req.socket.remotePort}), código ${codigo}`);
+    registro(`Esperando aprobación: ${propuesto || equipo} (${equipo}, ${ip}:${req.socket.remotePort}), código ${codigo}`);
+    // Mientras espera, quien tiene el dispositivo puede escribir cómo se llama (lo ve el anfitrión)
+    ws.on('message', msg => {
+      let n;
+      try { n = JSON.parse(msg); } catch { return; }
+      if (n.tipo !== 'nombre' || pendientes.get(clave) !== pendiente) return;
+      pendiente.nombre = nombreDisp(n.nombre);
+      avisarPuente();
+    });
     ws.on('close', () => {
       if (pendientes.get(clave)?.ws === ws) { pendientes.delete(clave); avisarPuente(); }
     });
@@ -1001,7 +1026,7 @@ function alCerrarPuente() {
 }
 // Un dispositivo pide permiso y no hay ningún panel abierto: avisar
 function avisarPendiente() {
-  if (bandeja && !puentes.size) bandeja.enviar('aviso Un dispositivo quiere conectarse. Tocá acá para abrir el panel y aprobarlo.');
+  if (bandeja && !puentes.size) bandeja.enviar('aviso Un dispositivo nuevo quiere conectarse. Tocá acá para abrir el panel y aprobarlo.');
 }
 
 // ---- Actualizaciones (ver actualizar.js) ----
@@ -1054,9 +1079,26 @@ async function actualizarPrograma() {
   }, 500);
 }
 
+// Si cambió la IP de esta PC, los dispositivos aprobados no la encuentran (y el navegador guarda su
+// identidad por dirección): se avisa en el panel, con la sugerencia de reservar la IP en el router.
+let cambioIP = null;
+function revisarIP() {
+  const archivo = path.join(PRIVADO, 'red.json');
+  const ahora = ipsLocales()[0];
+  if (!ahora) return;
+  let antes = null;
+  try { antes = JSON.parse(fs.readFileSync(archivo, 'utf8')).ip; } catch { /* primera vez */ }
+  if (antes && antes !== ahora && aprobados.length) {
+    cambioIP = { antes, ahora };
+    registro(`La IP de esta PC cambió: ${antes} → ${ahora}`);
+  }
+  try { fs.writeFileSync(archivo, JSON.stringify({ ip: ahora })); } catch { /* ignorar */ }
+}
+
 const servidores = [];
 async function iniciar() {
   certificado = await obtenerCertificado();
+  revisarIP();
 
   const local = http.createServer(atenderLocal);
   const red = https.createServer({ key: certificado.key, cert: certificado.cert, minVersion: 'TLSv1.2' }, atenderRed);
