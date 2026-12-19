@@ -35,6 +35,8 @@
   #formReunion { display: grid; grid-template-columns: 1.4fr 1.3fr 1fr 1.2fr auto; gap: .6rem; align-items: end; }
   select { font: inherit; padding: .55rem .7rem; border: 1px solid #c9ced6; border-radius: 8px; width: 100%; background: #fff; }
   #formReunion .enlace { grid-column: 1 / -1; justify-self: start; }
+  #formReunion .modoApp { grid-column: 1 / -1; }
+  #formReunion .modoApp .enlace, #ayudaApp .enlace { font-size: .85rem; }
   @media (max-width: 760px) { #formReunion { grid-template-columns: 1fr; } }
   .boton-principal { background: #1a7f37; border-color: #1a7f37; color: #fff; font-weight: 600; }
   .enlace { background: none; border: none; color: #0b62c4; padding: 0; text-decoration: underline; font-size: .88rem; }
@@ -172,6 +174,7 @@
   <p class="ayuda" id="ayudaInicial" hidden>Agregá la cuenta de Zoom de cada congregación que use esta PC.
   Después, al conectar, elegís cuál usar. Si todavía no tenés los datos de Zoom, tocá
   <a href="#" class="tutorialZoom">cómo crear las credenciales</a>.</p>
+  <p class="ayuda" id="ayudaApp">¿No podés crear las credenciales? <button type="button" class="enlace usarApp" id="usarApp2">Usar la app de Zoom de esta PC (experimental)</button><button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Para cuando no se pueden crear las credenciales de Zoom. Entrá a la reunión con la aplicación de Zoom de esta PC, como cualquier participante, y abrí Participantes (la ventana de la reunión puede quedar detrás de otras, pero no achicada a la ventanita flotante). Zoom Orador lee esa lista: nombres, manos levantadas y micrófonos. Es experimental: si Zoom cambia su aplicación, puede dejar de funcionar."></button></p>
   <ul id="listaCuentas" class="dispositivos"></ul>
   <form id="formConfig">
     <h3 id="tituloCuenta">Agregar una cuenta</h3>
@@ -199,6 +202,7 @@
   <label>Nombre en la reunión<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Así aparece Zoom Orador en la lista de participantes. Si la reunión tiene sala de espera, el anfitrión tiene que admitirlo con este nombre. No usa cámara ni micrófono."></button> <input id="nombre" value="Panel orador" required></label>
   <button type="submit" class="boton-principal">Conectar</button>
   <button type="button" class="enlace" id="cambiarCred">Cuentas de Zoom (agregar, modificar o borrar)</button>
+  <span class="modoApp"><button type="button" class="enlace usarApp" id="usarApp">Usar la app de Zoom de esta PC (experimental)</button><button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Para cuando no se pueden crear las credenciales de Zoom. Entrá a la reunión con la aplicación de Zoom de esta PC, como cualquier participante, y abrí Participantes (la ventana de la reunión puede quedar detrás de otras, pero no achicada a la ventanita flotante). Zoom Orador lee esa lista: nombres, manos levantadas y micrófonos. Es experimental: si Zoom cambia su aplicación, puede dejar de funcionar."></button></span>
 </form>
 
 <!-- Lo que se usa durante la reunión -->
@@ -451,10 +455,18 @@ const TEXTO_ZOOM = {
   conectado: 'Conectado a la reunión. Enviando la lista al orador. Esta página se puede recargar o cerrar: la reunión sigue.',
   error: 'Error al conectar',
 };
+let modoAppAntes = false;
 function mostrarZoom(z, motorListo, m) {
   if (!z) return;
   zoomActual = z;
-  if (!configurado) return;
+  const modoApp = z.modo === 'app';
+  // Sin cuentas cargadas, el panel se usa igual con la app de Zoom (modo experimental)
+  if (!configurado) {
+    $('controles').hidden = !modoApp;
+    if (!modoApp) { if (modoAppAntes) abrirCuentas(); modoAppAntes = false; return; }
+  }
+  modoAppAntes = modoApp;
+  $('salir').textContent = modoApp ? 'Dejar de usar la app de Zoom' : 'Salir de la reunión';
   const enCurso = z.estado === 'conectado' || z.estado === 'conectando' || z.estado === 'esperando';
   $('formReunion').hidden = enCurso || !$('panelCuentas').hidden;
   if (enCurso) $('panelCuentas').hidden = true;
@@ -463,6 +475,8 @@ function mostrarZoom(z, motorListo, m) {
   if (z.estado === 'conectado' && m) t += ` (${(m.participantes || []).length} participantes)`;
   if (enCurso && z.cuenta) t = `${z.cuenta} · ${t}`;
   if (motorListo === false && z.estado === 'desconectado') t = 'Iniciando el motor de Zoom…';
+  if (modoApp && z.estado === 'conectado') t = `App de Zoom (experimental) · leyendo ${(m && m.participantes || []).length} participantes`;
+  else if (modoApp) t = `App de Zoom (experimental) · ${z.detalle || 'esperando'}`;
   estado(t);
 }
 
@@ -673,6 +687,11 @@ $('buscarActualizacion').onclick = () => enviar({ tipo: 'actualizacion', accion:
 
 // Salir de la reunión (el motor sale; esta página sigue funcionando)
 $('salir').onclick = () => enviar({ tipo: 'zoom', accion: 'salir' });
+document.querySelectorAll('.usarApp').forEach(b => b.onclick = () => {
+  if (!ws || ws.readyState !== 1) return estado('Sin conexión con el programa. Abrí Zoom Orador de nuevo.');
+  enviar({ tipo: 'zoom', accion: 'conectar', modo: 'app' });
+  estado('Buscando la reunión en la app de Zoom…');
+});
 
 // Conectar: se le pide al programa, que entra con el motor de Zoom
 $('formReunion').onsubmit = e => {

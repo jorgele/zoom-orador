@@ -17,6 +17,7 @@ import QRCode from 'qrcode';
 import { crearAutoridad, crearCertServidor } from './certificados.js';
 import { buscarVersion, instalar, reiniciar, crearAccesos, esMasNueva } from './actualizar.js';
 import { crearIcono, iniciarBandeja, abrirVentana } from './bandeja.js';
+import { iniciarLector } from './lector-zoom.js';
 
 // Versión del programa: la pone build.mjs (desde package.json) al empaquetar.
 // Con "npm start" no hay versión: no se buscan actualizaciones ni se crean accesos directos.
@@ -600,7 +601,9 @@ function procesarOrden(m) {
       for (const c of clientes) if (c.readyState === 1) c.send('{"tipo":"destacar"}');
       return;
     case 'zoom':
+      if (m.accion === 'conectar' && m.modo === 'app') { usarAppZoom(); break; }
       if (m.accion === 'conectar') {
+        if (lectorApp) dejarAppZoom();
         const reunion = String(m.reunion || '').replace(/\D/g, '');
         if (!reunion) return;
         const config = leerConfig();
@@ -617,6 +620,7 @@ function procesarOrden(m) {
         registro(`Conectar a la reunión ${reunion} (cuenta ${cuenta.nombre})`);
         enviarAlMotor({ tipo: 'zoom', accion: 'conectar', ...zoomDeseado });
       }
+      if (m.accion === 'salir' && lectorApp) { dejarAppZoom(); break; }
       if (m.accion === 'salir') {
         zoomDeseado = null;
         registro('Salir de la reunión');
@@ -668,6 +672,45 @@ function enviarAlMotor(obj) {
   if (motorWs && motorWs.readyState === 1) motorWs.send(JSON.stringify(obj));
   else zoom = { ...zoom, estado: 'esperando', detalle: 'El motor de Zoom se está iniciando…' };
 }
+// ---- Modo experimental: leer la lista de la app de Zoom de esta PC (ver lector-zoom.js) ----
+let lectorApp = null;
+const TEXTO_APP = {
+  sinZoom: 'Abrí la aplicación de Zoom y entrá a la reunión',
+  sinReunion: 'Entrá a la reunión con la aplicación de Zoom de esta PC',
+  flotante: 'Agrandá la ventana de la reunión de Zoom (achicada a la ventanita flotante no se puede leer)',
+  sinPanel: 'En la reunión de Zoom, abrí "Participantes"',
+  error: 'No se pudo leer la app de Zoom',
+};
+function usarAppZoom() {
+  if (lectorApp) return;
+  if (zoomDeseado || ['conectado', 'conectando'].includes(zoom.estado)) enviarAlMotor({ tipo: 'zoom', accion: 'salir' });
+  zoomDeseado = null;
+  registro('Usar la app de Zoom de esta PC (modo experimental)');
+  zoom = { estado: 'esperando', detalle: 'Buscando la reunión en la app de Zoom…', reunion: '', cuenta: 'App de Zoom', modo: 'app' };
+  lista = { conectado: false, participantes: [] };
+  const entorno = { ...process.env }; delete entorno.PSModulePath;
+  lectorApp = iniciarLector({
+    entorno, registro,
+    alLeer: ({ estado: e, detalle, participantes }) => {
+      if (!lectorApp) return;
+      const ok = e === 'ok';
+      const nuevo = { estado: ok ? 'conectado' : 'esperando', detalle: ok ? '' : (TEXTO_APP[e] || e) + (e === 'error' && detalle ? ` (${detalle})` : ''), reunion: '', cuenta: 'App de Zoom', modo: 'app' };
+      if (nuevo.estado !== zoom.estado || nuevo.detalle !== zoom.detalle) registro(`App de Zoom: ${nuevo.estado}${nuevo.detalle ? ' (' + nuevo.detalle + ')' : ''}`);
+      zoom = nuevo;
+      procesarOrden({ tipo: 'lista', conectado: ok, participantes });
+    },
+  });
+  repartir();
+}
+function dejarAppZoom() {
+  if (!lectorApp) return;
+  lectorApp.detener(); lectorApp = null;
+  registro('Dejar de usar la app de Zoom');
+  zoom = { estado: 'desconectado', detalle: '', reunion: '', cuenta: '' };
+  lista = { conectado: false, participantes: [] };
+  repartir();
+}
+
 function conectarMotor(ws) {
   if (motorWs && motorWs.readyState === 1) motorWs.close(); // un solo motor
   motorWs = ws;
@@ -677,6 +720,7 @@ function conectarMotor(ws) {
   ws.on('message', msg => {
     let m;
     try { m = JSON.parse(msg); } catch { return; }
+    if (lectorApp) return; // modo "app de Zoom": el motor no manda
     if (m.tipo === 'lista') return procesarOrden(m);
     if (m.tipo === 'zoomEstado') {
       zoom = { estado: String(m.estado), detalle: String(m.detalle || '').slice(0, 300), reunion: zoomDeseado ? zoomDeseado.reunion : '', cuenta: zoomDeseado ? zoom.cuenta : '' };
@@ -690,6 +734,7 @@ function conectarMotor(ws) {
     if (motorWs !== ws) return;
     motorWs = null;
     registro('Motor de Zoom desconectado');
+    if (lectorApp) return;
     lista = { conectado: false, participantes: [] };
     zoom = { ...zoom, estado: zoomDeseado ? 'esperando' : 'desconectado', detalle: zoomDeseado ? 'Reiniciando el motor de Zoom…' : '' };
     repartir();
@@ -782,6 +827,7 @@ function alCerrar() {
   cerrando = true;
   registro('Cerrando el programa: el panel sale de la reunión');
   guardarAjustes(true);
+  if (lectorApp) lectorApp.detener();
   if (bandeja) bandeja.cerrar();
   // Las ventanas del panel se cierran solas (si no, quedarían diciendo "sin conexión")
   for (const p of puentes) if (p.readyState === 1) p.send('{"tipo":"cerrar"}');

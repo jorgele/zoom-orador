@@ -10,6 +10,14 @@ Muestra al orador, en un navegador de la red local:
 - **Mensajes** cortos (hasta 128 caracteres) del anfitrión al orador; el panel solo aparece
   si hay un mensaje.
 
+## Modo experimental: sin credenciales de Zoom
+
+Si no se pueden crear las credenciales (por ejemplo, el usuario no es administrador de la cuenta de
+Zoom), el panel ofrece **Usar la app de Zoom de esta PC (experimental)**: se entra a la reunión con
+la aplicación de Zoom, se abre **Participantes** y Zoom Orador lee esa lista (nombres, manos y
+micrófonos) con la accesibilidad de Windows. La ventana de la reunión puede quedar detrás de otras,
+pero no achicada a la ventanita flotante.
+
 ## Instalar
 
 **Lo más fácil:** seguir los pasos de https://jorgele.github.io/zoom-orador (instalación en un paso).

@@ -82,6 +82,13 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
   "i" va por CSS para no ensuciar el nombre accesible) abren `#burbuja`; recorrido `#recorrido` con pasos
   `{sel, t, p, o}` (`o` = texto si la sección no está a la vista; sin `o` y oculta → se saltea). Sale solo la
   primera vez (localStorage `zo_recorrido` del perfil del panel) y con "❓ Ayuda".
+- 1.5.0 MODO EXPERIMENTAL "app de Zoom" (`lector-zoom.js`): sin credenciales; PowerShell oculto con C# (Add-Type)
+  lee por UI Automation (RawViewWalker) la List "Lista de participantes…/Participants list" de la ventana
+  `ConfMultiTabContentWndClass` de Zoom.exe cada 1 s → JSON por stdout. Cada ListItem: nombre = primer Text,
+  estados en su Name ("Mano levantada", "silenciado"/"no silenciado", "(Anfitrión, yo)" → se excluye). Achicada a
+  la ventanita flotante (`ZPFloatVideoWndClass`) Zoom no expone nada. En server.js: `lectorApp`, `usarAppZoom()`,
+  `dejarAppZoom()`, `zoom.modo='app'`; mientras tanto se ignora al motor. Panel: botones `.usarApp`; funciona sin cuentas.
+  Probado en reunión real (Zoom en español). Falta probar: Zoom en inglés y listas largas (¿filas virtualizadas?).
 - Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`, `ZO_CONSOLA=1`, `SIN_BANDEJA=1`.
 
 ## Cómo probar (lecciones aprendidas)
