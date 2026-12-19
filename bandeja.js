@@ -84,6 +84,49 @@ Add-Type -AssemblyName Microsoft.VisualBasic
 [Console]::InputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 [System.Windows.Forms.Application]::EnableVisualStyles()
+# Traer al frente una ventana aunque esté minimizada. Windows no deja que un programa en segundo plano
+# tome el frente: se "engancha" momentáneamente al hilo de la ventana activa (AttachThreadInput).
+# Si igual no se puede, el botón de la barra de tareas parpadea hasta que lo toquen.
+Add-Type @'
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class Frente {
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr p);
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool unir);
+  [DllImport("user32.dll")] static extern bool FlashWindowEx(ref FLASHWINFO f);
+  [StructLayout(LayoutKind.Sequential)] struct FLASHWINFO { public uint cbSize; public IntPtr hwnd; public uint dwFlags; public uint uCount; public uint dwTimeout; }
+  // El panel se llama "Zoom Orador…" (el tutorial también, pero ese dice "credenciales")
+  public static bool Traer(bool parpadear) {
+    IntPtr v = IntPtr.Zero;
+    EnumWindows((h, l) => {
+      if (!IsWindowVisible(h)) return true;
+      var s = new StringBuilder(256); GetWindowText(h, s, 256); var t = s.ToString();
+      if (t.StartsWith("Zoom Orador") && t.IndexOf("credenciales") < 0) { v = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    if (v == IntPtr.Zero) return false;
+    if (IsIconic(v)) ShowWindow(v, 9); // restaurar
+    uint yo = GetCurrentThreadId(), activo = GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero);
+    bool unido = activo != yo && AttachThreadInput(yo, activo, true);
+    BringWindowToTop(v); SetForegroundWindow(v);
+    if (unido) AttachThreadInput(yo, activo, false);
+    if (parpadear && GetForegroundWindow() != v) {
+      var f = new FLASHWINFO { hwnd = v, dwFlags = 3 | 12, uCount = 0, dwTimeout = 0 }; // parpadea hasta que la activen
+      f.cbSize = (uint)Marshal.SizeOf(typeof(FLASHWINFO)); FlashWindowEx(ref f);
+    }
+    return true;
+  }
+}
+'@
 
 $n = New-Object System.Windows.Forms.NotifyIcon
 $n.Icon = [System.Drawing.Icon]::FromHandle((Dibujar 32).GetHicon())
@@ -101,11 +144,11 @@ $script:enReunion = $false
 $script:ultimoAbrir = [DateTime]::MinValue
 function Decir([string]$t) { [Console]::Out.WriteLine($t); [Console]::Out.Flush() }
 # Traer al frente la ventana del panel; si no hay ninguna, pedir que se abra
-function Activar {
-  try { [Microsoft.VisualBasic.Interaction]::AppActivate('Zoom Orador') }
-  catch {
-    if (([DateTime]::Now - $script:ultimoAbrir).TotalSeconds -gt 5) { $script:ultimoAbrir = [DateTime]::Now; Decir 'abrir' }
-  }
+function Activar([bool]$parpadear = $false) {
+  $ok = $false
+  try { $ok = [Frente]::Traer($parpadear) } catch { }
+  if (-not $ok) { try { [Microsoft.VisualBasic.Interaction]::AppActivate('Zoom Orador'); $ok = $true } catch { } }
+  if (-not $ok -and ([DateTime]::Now - $script:ultimoAbrir).TotalSeconds -gt 5) { $script:ultimoAbrir = [DateTime]::Now; Decir 'abrir' }
 }
 $itAbrir.add_Click({ Activar })
 $n.add_MouseClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { Activar } })
@@ -137,6 +180,7 @@ $reloj.add_Tick({
       'reunion' { $script:enReunion = ($dato -eq '1') }
       'activar' { Activar }
       'aviso'   { $n.ShowBalloonTip(6000, 'Zoom Orador', $dato, [System.Windows.Forms.ToolTipIcon]::Info) }
+      'alerta'  { $n.ShowBalloonTip(10000, 'Zoom Orador: atención', $dato, [System.Windows.Forms.ToolTipIcon]::Warning); Activar $true }
       'salir'   { $reloj.Stop(); Terminar; return }
     }
     $script:tarea = $script:lector.ReadLineAsync()

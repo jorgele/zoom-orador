@@ -696,13 +696,31 @@ function usarAppZoom() {
       const ok = e === 'ok';
       const nuevo = { estado: ok ? 'conectado' : 'esperando', detalle: ok ? '' : (TEXTO_APP[e] || e) + (e === 'error' && detalle ? ` (${detalle})` : ''), reunion: '', cuenta: 'App de Zoom', modo: 'app' };
       if (nuevo.estado !== zoom.estado || nuevo.detalle !== zoom.detalle) registro(`App de Zoom: ${nuevo.estado}${nuevo.detalle ? ' (' + nuevo.detalle + ')' : ''}`);
+      // Se estaba leyendo y se dejó de poder (ventana achicada, Participantes cerrado, Zoom cerrado):
+      // la pantalla del orador queda sin lista, así que se avisa también desde el ícono junto al reloj
+      if (zoom.estado === 'conectado' && !ok) alertarApp(nuevo.detalle);
+      if (ok) clearInterval(repetirAlertaApp);
       zoom = nuevo;
       procesarOrden({ tipo: 'lista', conectado: ok, participantes });
     },
   });
   repartir();
 }
+// Se dejó de leer la reunión: notificación de Windows y el panel al frente (restaurado o abierto).
+// Mientras siga sin leerse, la notificación se repite cada minuto.
+let repetirAlertaApp = null;
+function alertarApp(detalle) {
+  const texto = `Dejó de leer la reunión: ${detalle}.`;
+  if (bandeja) bandeja.enviar('alerta ' + texto);
+  if (!puentes.size) abrirPanel();
+  clearInterval(repetirAlertaApp);
+  repetirAlertaApp = setInterval(() => {
+    if (!lectorApp || zoom.estado === 'conectado') return clearInterval(repetirAlertaApp);
+    if (bandeja) bandeja.enviar(`aviso Sigue sin leer la reunión: ${zoom.detalle}.`);
+  }, 60000);
+}
 function dejarAppZoom() {
+  clearInterval(repetirAlertaApp);
   if (!lectorApp) return;
   lectorApp.detener(); lectorApp = null;
   registro('Dejar de usar la app de Zoom');

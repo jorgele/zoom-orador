@@ -89,6 +89,8 @@
   .pendiente input { width: 100%; max-width: 22rem; margin-top: .25rem; padding: .45rem .6rem; font-size: 1rem; border: 1px solid #c9ced6; border-radius: 8px; }
   .dispositivos .nombreDisp { font-weight: 700; }
   .dispositivos .equipo { color: #8a929c; font-size: .85rem; }
+  #avisoApp { margin-bottom: .8rem; padding: .9rem 1rem; border: 2px solid #c62828; background: #fdecec; border-radius: 12px; }
+  #avisoApp b { display: block; color: #b71c1c; margin-bottom: .2rem; }
   #cambioIP { margin-bottom: .8rem; padding: .9rem 1rem; border: 2px solid #c62828; background: #fdecec; border-radius: 12px; }
   .aceptar { background: #1a7f37; color: #fff; border-color: #1a7f37; }
   .rechazar { background: #c62828; color: #fff; border-color: #c62828; }
@@ -165,6 +167,7 @@
 </div>
 
 <!-- Dispositivos nuevos que piden conectarse (arriba de todo, para verlos enseguida) -->
+<div id="avisoApp" hidden></div>
 <div id="cambioIP" hidden></div>
 <div id="pendientes"></div>
 
@@ -455,7 +458,17 @@ const TEXTO_ZOOM = {
   conectado: 'Conectado a la reunión. Enviando la lista al orador. Esta página se puede recargar o cerrar: la reunión sigue.',
   error: 'Error al conectar',
 };
-let modoAppAntes = false;
+let modoAppAntes = false, leyoApp = false;
+// Modo app de Zoom: si no se puede leer la lista, aviso bien visible (la pantalla del orador queda sin participantes)
+function mostrarAvisoApp(detalle) {
+  const caja = $('avisoApp');
+  if (!detalle) { caja.hidden = true; if (zoomActual && zoomActual.modo === 'app' && zoomActual.estado === 'conectado') leyoApp = true; return; }
+  caja.replaceChildren(
+    el('b', { textContent: leyoApp ? '⚠ Zoom Orador dejó de leer la reunión' : 'Falta un paso para leer la reunión' }),
+    el('div', { textContent: detalle.replace(/[.…]+$/, '') + '.' }),
+    el('div', { className: 'ayuda', textContent: 'Mientras tanto, la pantalla del orador no muestra a los participantes.' }));
+  caja.hidden = false;
+}
 function mostrarZoom(z, motorListo, m) {
   if (!z) return;
   zoomActual = z;
@@ -463,9 +476,12 @@ function mostrarZoom(z, motorListo, m) {
   // Sin cuentas cargadas, el panel se usa igual con la app de Zoom (modo experimental)
   if (!configurado) {
     $('controles').hidden = !modoApp;
-    if (!modoApp) { if (modoAppAntes) abrirCuentas(); modoAppAntes = false; return; }
+    if (!modoApp) { if (modoAppAntes) abrirCuentas(); modoAppAntes = false; leyoApp = false; $('avisoApp').hidden = true; return; }
   }
   modoAppAntes = modoApp;
+  if (!modoApp) leyoApp = false;
+  // Mientras arranca ("Buscando…") no hace falta alarmar
+  mostrarAvisoApp(modoApp && z.estado !== 'conectado' && !/^Buscando/.test(z.detalle || '') ? z.detalle : '');
   $('salir').textContent = modoApp ? 'Dejar de usar la app de Zoom' : 'Salir de la reunión';
   const enCurso = z.estado === 'conectado' || z.estado === 'conectando' || z.estado === 'esperando';
   $('formReunion').hidden = enCurso || !$('panelCuentas').hidden;

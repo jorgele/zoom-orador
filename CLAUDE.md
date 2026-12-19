@@ -89,6 +89,11 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
   la ventanita flotante (`ZPFloatVideoWndClass`) Zoom no expone nada. En server.js: `lectorApp`, `usarAppZoom()`,
   `dejarAppZoom()`, `zoom.modo='app'`; mientras tanto se ignora al motor. Panel: botones `.usarApp`; funciona sin cuentas.
   Probado en reunión real (Zoom en español). Falta probar: Zoom en inglés y listas largas (¿filas virtualizadas?).
+- 1.5.1: si en modo app se deja de leer (estaba 'conectado'): recuadro rojo `#avisoApp` en el panel + `alertarApp()` →
+  bandeja `alerta` (globo de advertencia + clase C# `Frente`: restaura y trae al frente la ventana "Zoom Orador…" con
+  AttachThreadInput, o la hace parpadear) + abre el panel si no hay; repite el globo cada 60 s. SOLO en modo app.
+  Ventana de Participantes desacoplada (`ZPlistPopupContainerWndClass`) se lee igual, incluso minimizada.
+  Ojo: la bandeja solo existe empaquetado → probar avisos con build.mjs DESTINO=scratchpad y ZO_CONSOLA=1.
 - Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`, `ZO_CONSOLA=1`, `SIN_BANDEJA=1`.
 
 ## Cómo probar (lecciones aprendidas)
