@@ -63,13 +63,17 @@
     Write-Host '  - En unos segundos se abre su ventana.'
     Write-Host (T '  - Su \u00edcono queda junto al reloj de Windows.')
     Write-Host (T '  - Para abrirlo otro d\u00eda: "Zoom Orador" en el escritorio o en el men\u00fa Inicio.')
-    Start-Sleep 8
+    Write-Host (T '  - Si Windows pregunta por el acceso a la red, toc\u00e1 Permitir (redes privadas).') -ForegroundColor Yellow
+    Start-Sleep 4
   } catch {
     Write-Host ''
     Write-Host "  No se pudo instalar: $($_.Exception.Message)" -ForegroundColor Red
     Write-Host (T '  Revis\u00e1 la conexi\u00f3n a internet y prob\u00e1 de nuevo, o us\u00e1 la descarga del archivo .zip.')
     Read-Host (T '  Presion\u00e1 Enter para cerrar')
   } finally {
-    Remove-Item $temp -Recurse -Force -ErrorAction SilentlyContinue
+    # Si no se puede borrar algo temporal no importa (y la ventana igual tiene que cerrarse sola)
+    try { Remove-Item $temp -Recurse -Force -ErrorAction Stop } catch { }
   }
 }
+# Termina sin error: asi Windows Terminal cierra la ventana sola
+$global:LASTEXITCODE = 0

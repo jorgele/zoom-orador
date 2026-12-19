@@ -1,6 +1,6 @@
 {
   "name": "zoom-orador",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Muestra al orador los participantes de Zoom y quién levantó la mano, en la red local.",
   "type": "module",

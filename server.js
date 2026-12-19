@@ -60,9 +60,12 @@ function recurso(nombre) {
 for (const n of ['dispositivo.html', 'puente.html', 'certificado.html', 'motor.html']) { try { recurso(n); } catch { /* falta */ } }
 
 // ¿Hay una versión más nueva del programa en el disco? (el puente avisa que hay que reiniciar)
-const INICIO = Date.now();
+// Se compara con la fecha que tenían los archivos al arrancar, no con la hora actual: los archivos
+// del zip traen la fecha del servidor de GitHub (en hora UTC), que puede parecer "del futuro".
 const ARCHIVOS_VERSION = [typeof __filename !== 'undefined' ? __filename : '', path.join(CARPETA, 'public', 'dispositivo.html')].filter(Boolean);
-const hayVersionNueva = () => ARCHIVOS_VERSION.some(f => { try { return fs.statSync(f).mtimeMs > INICIO + 2000; } catch { return false; } });
+const fechaArchivo = f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
+const FECHAS_INICIO = ARCHIVOS_VERSION.map(fechaArchivo);
+const hayVersionNueva = () => ARCHIVOS_VERSION.some((f, i) => fechaArchivo(f) !== FECHAS_INICIO[i]);
 let avisadaVersionNueva = false;
 setInterval(() => {
   if (!avisadaVersionNueva && hayVersionNueva()) { avisadaVersionNueva = true; registro('Hay una versión nueva en el disco: reiniciar el programa para usarla'); avisarPuente(); }

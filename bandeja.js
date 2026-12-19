@@ -119,7 +119,10 @@ $itSalir.add_Click({
 })
 
 function Terminar { $n.Visible = $false; $n.Dispose(); [System.Windows.Forms.Application]::Exit() }
-$script:tarea = [Console]::In.ReadLineAsync()
+# Lectura de órdenes sin bloquear: [Console]::In.ReadLineAsync() en Windows PowerShell espera
+# de verdad (congela el ícono y su menú). Un StreamReader propio lee en segundo plano.
+$script:lector = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), (New-Object System.Text.UTF8Encoding $false))
+$script:tarea = $script:lector.ReadLineAsync()
 $reloj = New-Object System.Windows.Forms.Timer
 $reloj.Interval = 200
 $reloj.add_Tick({
@@ -136,7 +139,7 @@ $reloj.add_Tick({
       'aviso'   { $n.ShowBalloonTip(6000, 'Zoom Orador', $dato, [System.Windows.Forms.ToolTipIcon]::Info) }
       'salir'   { $reloj.Stop(); Terminar; return }
     }
-    $script:tarea = [Console]::In.ReadLineAsync()
+    $script:tarea = $script:lector.ReadLineAsync()
   }
 })
 $reloj.Start()
