@@ -211,6 +211,13 @@
   #ajustesDisp .grupo button { min-width: 2.6rem; margin-left: .3rem; }
   #ajNombreOk { color: #8c8; font-size: .9rem; flex-basis: 100%; min-height: 1.2em; }
 
+  .compartirAsist { margin-top: 1rem; text-align: center; }
+  .enlaceBoton { background: none; border: 0; color: #8bd; font-size: .95rem; text-decoration: underline; cursor: pointer; padding: .4rem; }
+  .filaCompartir { display: flex; flex-basis: 100%; gap: .4rem; }
+  #ajustesDisp .filaCompartir input { flex: 1; min-width: 0; font-size: .95rem; }
+  #compartirEnlace { flex-basis: 100%; }
+  #compartirOk { flex-basis: 100%; min-height: 1.2em; color: #8c8; font-size: .9rem; }
+
   /* ================= Comunes ================= */
   #bloqueo { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 20; background: #111; display: flex;
              text-align: center; padding: 2rem; overflow-y: auto; }
@@ -327,6 +334,10 @@
     <div class="ajuste"><label class="nombre" for="aHoraActual">Mostrar hora actual</label>
       <span class="interruptor"><input type="checkbox" class="control" id="aHoraActual"><span></span></span></div>
   </details>
+  <div class="compartirAsist">
+    <button type="button" class="enlaceBoton" id="abrirCompartir">🔗 Compartir Zoom Orador</button>
+  </div>
+  </div>
 </div>
 
 <!-- Ajustes propios de este dispositivo (botón ⚙) -->
@@ -351,6 +362,12 @@
     <div class="fila" id="ajFilaCert"><span>Certificado de seguridad</span>
       <a class="accion" href="/certificado">Instalar</a>
       <div class="nota">Quita el aviso "No seguro" del navegador. Se instala una sola vez por dispositivo.</div></div>
+    <div class="fila" id="ajCompartir"><span>Compartir Zoom Orador</span>
+      <div class="nota">Para instalarlo en otra PC, mandá este enlace por mensaje o correo:</div>
+      <div class="filaCompartir"><input type="text" id="enlaceProyecto" readonly value="https://jorgele.github.io/zoom-orador/" aria-label="Enlace de la página de Zoom Orador">
+        <button type="button" class="accion" id="copiarEnlace">Copiar</button></div>
+      <button type="button" class="accion principal" id="compartirEnlace" hidden>Compartir por WhatsApp, correo…</button>
+      <span id="compartirOk" role="status"></span></div>
     <div class="fila"><span>Si algo no se ve bien</span><button type="button" class="accion" id="ajRecargar">↻ Recargar</button></div>
   </div>
 </div>
@@ -712,6 +729,7 @@ function abrirAjustes(e) {
   $('ajFilaCert').hidden = location.protocol !== 'https:';
   $('ajNombre').value = nombrePropio();
   $('ajNombreOk').textContent = '';
+  $('compartirOk').textContent = '';
   actualizarAjustes();
   $('ajustesDisp').hidden = false;
 }
@@ -757,6 +775,22 @@ $('ajMenos').onclick = () => enviar({ tipo: 'escala', accion: 'menos' });
 $('ajCronoMas').onclick = () => enviar({ tipo: 'escala', que: 'crono', accion: 'mas' });
 $('ajCronoMenos').onclick = () => enviar({ tipo: 'escala', que: 'crono', accion: 'menos' });
 $('ajRecargar').onclick = () => location.reload();
+
+// Compartir el programa: enlace a su página (desde ahí se instala en otra PC)
+// (está en la hoja ⚙ de orador y asistente; el asistente tiene además un acceso abajo de todo)
+$('abrirCompartir').onclick = () => { abrirAjustes(); $('ajCompartir').scrollIntoView({ block: 'center' }); };
+$('compartirEnlace').hidden = !navigator.share;
+$('compartirEnlace').onclick = () => {
+  navigator.share({ title: 'Zoom Orador', url: $('enlaceProyecto').value,
+    text: 'Zoom Orador: muestra al orador en una tablet la lista de participantes de Zoom, las manos levantadas y un cronómetro. Se instala desde acá:' })
+    .catch(() => {});
+};
+$('copiarEnlace').onclick = () => {
+  const campo = $('enlaceProyecto'), listo = () => { $('compartirOk').textContent = 'Enlace copiado ✓ Pegalo en un mensaje o correo.'; };
+  const aMano = () => { campo.focus(); campo.select(); campo.setSelectionRange(0, 999); try { document.execCommand('copy'); listo(); } catch (e) { $('compartirOk').textContent = 'Mantené apretado el enlace para copiarlo.'; } };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(campo.value).then(listo, aMano);
+  else aMano();
+};
 
 // ==================================================================
 // Vista ASISTENTE: controles del cronómetro y de mensajes

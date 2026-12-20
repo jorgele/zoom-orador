@@ -9,6 +9,10 @@ Los números de versión tienen tres partes, por ejemplo **1.7.0**:
 
 Las descargas de cada versión están en [Releases](https://github.com/jorgele/zoom-orador/releases).
 
+## 1.8.0 — 20/12/2026
+- **Compartir Zoom Orador**: enlace a la página de instalación, con botón para copiarlo y, en teléfonos y tablets,
+  para mandarlo por WhatsApp, correo, etc. Está al pie del panel y en los ajustes (⚙) del orador y del asistente.
+
 ## 1.7.0 — 20/12/2026
 - **Tiempo asignado** opcional en el modo Cronómetro (minutos y segundos): el reloj sigue subiendo y, al pasar
   ese tiempo, se pone en rojo, dice "tiempo excedido" y destella. Se puede cambiar sin detener el cronómetro.

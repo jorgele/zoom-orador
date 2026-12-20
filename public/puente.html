@@ -131,6 +131,12 @@
   #actualizacion button { margin: .5rem .4rem 0 0; }
   #notasVersion { white-space: pre-wrap; font-size: .85rem; max-height: 10rem; overflow: auto; margin: .4rem 0 0; }
   .pie { margin-top: 1.5rem; text-align: center; color: var(--texto2); font-size: .82rem; }
+  #compartir { max-width: 34rem; margin: .7rem auto 0; padding: .8rem 1rem; background: #fff; border: 1px solid var(--borde);
+               border-radius: 12px; text-align: left; font-size: .9rem; color: inherit; }
+  #compartir p { margin: 0 0 .5rem; }
+  #compartir .fila { display: flex; gap: .4rem; }
+  #compartir input { flex: 1; min-width: 0; }
+  #compartirOk { display: block; min-height: 1.2em; margin-top: .3rem; color: #1a7f37; }
   .error { color: #c62828; font-size: .9rem; margin-top: .5rem; }
 
   /* Ayuda: botón (i) junto a cada sección; al tocarlo se abre una burbuja con la explicación */
@@ -288,7 +294,14 @@
 
 <div class="pie"><span id="versionPrograma"></span>
   <button type="button" class="enlace" id="buscarActualizacion" hidden>Buscar actualizaciones</button>
-  <span id="estadoBusqueda"></span></div>
+  <span id="estadoBusqueda"></span>
+  · <button type="button" class="enlace" id="abrirCompartir" aria-expanded="false">🔗 Compartir Zoom Orador</button>
+  <div id="compartir" hidden>
+    <p>Para instalarlo en otra PC, mandá este enlace por mensaje o correo:</p>
+    <div class="fila"><input type="text" id="enlaceProyecto" readonly value="https://jorgele.github.io/zoom-orador/" aria-label="Enlace de la página de Zoom Orador">
+      <button type="button" id="copiarEnlace">Copiar</button><button type="button" id="compartirEnlace" hidden>Compartir…</button></div>
+    <span id="compartirOk" role="status"></span>
+  </div></div>
 </div>
 
 <!-- Ventana con el código QR para conectar un dispositivo nuevo -->
@@ -724,6 +737,24 @@ $('ecMenos').onclick = () => enviar({ tipo: 'escala', que: 'crono', accion: 'men
 $('ecNormal').onclick = () => enviar({ tipo: 'escala', que: 'crono', accion: 'normal' });
 $('destacarMensaje').onclick = () => enviar({ tipo: 'destacar' });
 $('horaActual').onchange = () => enviar({ tipo: 'horaActual', valor: $('horaActual').checked });
+
+// ---- Compartir el programa: enlace a su página (desde ahí se instala en otra PC) ----
+const TEXTO_COMPARTIR = 'Zoom Orador: muestra al orador en una tablet la lista de participantes de Zoom, las manos levantadas y un cronómetro. Se instala desde acá:';
+$('abrirCompartir').onclick = () => {
+  const abierto = $('compartir').hidden;
+  $('compartir').hidden = !abierto;
+  $('abrirCompartir').setAttribute('aria-expanded', String(abierto));
+  $('compartirOk').textContent = '';
+  if (abierto) $('enlaceProyecto').select();
+};
+$('compartirEnlace').hidden = !navigator.share;
+$('compartirEnlace').onclick = () => navigator.share({ title: 'Zoom Orador', text: TEXTO_COMPARTIR, url: $('enlaceProyecto').value }).catch(() => {});
+$('copiarEnlace').onclick = async () => {
+  const campo = $('enlaceProyecto');
+  try { await navigator.clipboard.writeText(campo.value); }
+  catch { campo.select(); document.execCommand('copy'); }
+  $('compartirOk').textContent = 'Enlace copiado ✓ Pegalo en un mensaje o correo.';
+};
 
 
 // ---- Actualizaciones del programa (desde GitHub) ----

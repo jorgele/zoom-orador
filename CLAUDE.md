@@ -117,6 +117,8 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
   modo app (`config.ajustesApp`); `cambiarPerfil()` al conectar; al arrancar se aplica `config.ultimoPerfil`.
   Antes no se aplicaban al arrancar (se perdían al actualizar). `cuenta.reuniones` = [{reunion, clave}] (12, recientes
   primero) → datalist en el puente; elegir un número completa el código.
+- 1.8.0: "🔗 Compartir Zoom Orador" → https://jorgele.github.io/zoom-orador/ (Copiar + navigator.share si hay):
+  en el pie del puente (`#compartir`), en la hoja ⚙ de orador/asistente (`#ajCompartir`) y acceso abajo en el asistente.
 - Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`, `ZO_CONSOLA=1`, `SIN_BANDEJA=1`.
 
 ## Cómo probar (lecciones aprendidas)
