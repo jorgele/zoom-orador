@@ -94,6 +94,13 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
   AttachThreadInput, o la hace parpadear) + abre el panel si no hay; repite el globo cada 60 s. SOLO en modo app.
   Ventana de Participantes desacoplada (`ZPlistPopupContainerWndClass`) se lee igual, incluso minimizada.
   Ojo: la bandeja solo existe empaquetado → probar avisos con build.mjs DESTINO=scratchpad y ZO_CONSOLA=1.
+- 1.6.0: hora actual opcional bajo el crono (`horaActual` compartido, orden `{tipo:'horaActual',valor}`,
+  se guarda en `cuenta.ajustes`; interruptor en puente y asistente; 65% del crono). Orador: pantalla completa al
+  primer toque (+ botón ⛶ en la barra). Modo app: mic solo si dice "silenciado"/"no silenciado"; se saltean los
+  títulos "Sala de espera (n)"/"Unido (n)" y la gente en sala de espera. Recorrido: "Saltar" y lo visto se guardan
+  también en `config.recorridoVisto` (`/recorrido`), porque el Edge del panel se mata a la fuerza y pierde localStorage.
+  Ancla en la barra de tareas: la bandeja pone a la ventana "Zoom Orador…" AppUserModelID `ZoomOrador.Panel` +
+  RelaunchCommand (node.exe app.cjs) + ícono .ico (clase C# `Identidad`, cada 1 s). Probado leyendo las propiedades.
 - Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`, `ZO_CONSOLA=1`, `SIN_BANDEJA=1`.
 
 ## Cómo probar (lecciones aprendidas)

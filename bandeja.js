@@ -128,6 +128,67 @@ public static class Frente {
 }
 '@
 
+# Identidad propia de la ventana del panel en la barra de tareas. Es una ventana de Edge: sin esto,
+# al anclarla Windows la toma por Edge (ícono y programa de Edge). Con un AppUserModelID propio y el
+# comando, nombre e ícono para "volver a abrir", el ancla queda como Zoom Orador.
+Add-Type @'
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class Identidad {
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore ps);
+  [StructLayout(LayoutKind.Sequential, Pack=4)] public struct PROPERTYKEY { public Guid fmtid; public uint pid; }
+  [StructLayout(LayoutKind.Explicit)] public struct PROPVARIANT { [FieldOffset(0)] public ushort vt; [FieldOffset(8)] public IntPtr p; [FieldOffset(16)] public IntPtr p2; }
+  [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface IPropertyStore {
+    int GetCount(out uint c); int GetAt(uint i, out PROPERTYKEY k); int GetValue(ref PROPERTYKEY k, out PROPVARIANT v);
+    int SetValue(ref PROPERTYKEY k, ref PROPVARIANT v); int Commit();
+  }
+  static readonly Guid FMT = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3");
+  [DllImport("ole32.dll")] static extern int PropVariantClear(ref PROPVARIANT v);
+  // ¿La ventana ya tiene este identificador? (Edge podría cambiarlo: se revisa siempre)
+  static bool Tiene(IPropertyStore ps, string id) {
+    var k = new PROPERTYKEY { fmtid = FMT, pid = 5 }; PROPVARIANT v;
+    if (ps.GetValue(ref k, out v) != 0) return false;
+    try { return v.vt == 31 && Marshal.PtrToStringUni(v.p) == id; } finally { PropVariantClear(ref v); }
+  }
+  static void Poner(IPropertyStore ps, uint pid, string valor) {
+    var k = new PROPERTYKEY { fmtid = FMT, pid = pid };
+    var v = new PROPVARIANT { vt = 31, p = Marshal.StringToCoTaskMemUni(valor) }; // VT_LPWSTR
+    try { ps.SetValue(ref k, ref v); } finally { Marshal.FreeCoTaskMem(v.p); }
+  }
+  // Marca las ventanas "Zoom Orador…" que no tienen la identidad. Devuelve cuántas marcó.
+  public static int Marcar(string id, string comando, string icono, string nombre) {
+    var nuevas = new List<IntPtr>();
+    EnumWindows((h, l) => {
+      if (!IsWindowVisible(h)) return true;
+      var s = new StringBuilder(256); GetWindowText(h, s, 256); var t = s.ToString();
+      if (t.StartsWith("Zoom Orador") && t.IndexOf("credenciales") < 0) nuevas.Add(h);
+      return true;
+    }, IntPtr.Zero);
+    int n = 0;
+    foreach (var h in nuevas) {
+      var iid = typeof(IPropertyStore).GUID; IPropertyStore ps;
+      if (SHGetPropertyStoreForWindow(h, ref iid, out ps) != 0 || ps == null) continue;
+      try {
+        if (Tiene(ps, id)) continue;
+        // Primero lo de "volver a abrir" y al final el identificador
+        Poner(ps, 2, comando); Poner(ps, 3, icono); Poner(ps, 4, nombre); Poner(ps, 5, id);
+        ps.Commit(); n++;
+      } catch { } finally { Marshal.ReleaseComObject(ps); }
+    }
+    return n;
+  }
+}
+'@
+$script:idComando = $env:ZO_RELANZAR; $script:idIcono = $env:ZO_ICONO; $script:vueltas = 0
+function MarcarVentanas {
+  if (-not $script:idComando) { return }
+  try { [void][Identidad]::Marcar('ZoomOrador.Panel', $script:idComando, $script:idIcono, 'Zoom Orador') } catch { }
+}
+
 $n = New-Object System.Windows.Forms.NotifyIcon
 $n.Icon = [System.Drawing.Icon]::FromHandle((Dibujar 32).GetHicon())
 $n.Text = 'Zoom Orador'
@@ -169,6 +230,7 @@ $script:tarea = $script:lector.ReadLineAsync()
 $reloj = New-Object System.Windows.Forms.Timer
 $reloj.Interval = 200
 $reloj.add_Tick({
+  if ((++$script:vueltas % 5) -eq 0) { MarcarVentanas } # cada 1 s: la ventana del panel puede abrirse o reabrirse
   while ($script:tarea.IsCompleted) {
     $l = $script:tarea.Result
     if ($null -eq $l) { $reloj.Stop(); Terminar; return }  # el programa se cerró
@@ -192,11 +254,12 @@ $reloj.Start()
 
 // Arranca el ícono junto al reloj. Si se cierra solo (por ejemplo, se reinició el Explorador de
 // Windows), se vuelve a abrir. Devuelve { enviar(linea), cerrar() }.
-export function iniciarBandeja({ alAbrir, alSalir, registro }) {
+// relanzar: comando que abre el programa (para el ancla de la barra de tareas); icono: ruta del .ico
+export function iniciarBandeja({ alAbrir, alSalir, registro, relanzar = '', icono = '' }) {
   let proceso = null, cerrada = false, ultimo = {}, reintentos = 0;
   const lanzar = () => {
     proceso = spawn('powershell.exe', [...POWERSHELL, '-STA', '-WindowStyle', 'Hidden', '-EncodedCommand', codificar(BANDEJA)],
-      { windowsHide: true, env: entorno(), stdio: ['pipe', 'pipe', 'pipe'] });
+      { windowsHide: true, env: { ...entorno(), ZO_RELANZAR: relanzar, ZO_ICONO: icono ? icono + ',0' : '' }, stdio: ['pipe', 'pipe', 'pipe'] });
     proceso.stdin.on('error', () => { /* ya cerrada */ });
     let resto = '';
     proceso.stdout.on('data', d => {

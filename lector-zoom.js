@@ -102,6 +102,7 @@ const RE_MANO = /mano levantada|raised hand|hand raised/i;
 const RE_SIN_AUDIO = /sin audio|no audio|audio not connected|not connected to audio/i;
 const RE_ABIERTO = /no silenciad|unmuted|not muted/i;
 const RE_CERRADO = /silenciad|muted/i;
+const RE_ESPERA = /sala de espera|waiting room/i;
 const RE_YO = /\((?:[^)]*[,\s])?(yo|me)(?:[,\s][^)]*)?\)/i; // "(Anfitrión, yo)" / "(Host, me)"
 
 export function interpretarFila({ n, c }) {
@@ -109,11 +110,16 @@ export function interpretarFila({ n, c }) {
   const nombre = String(n || completo.split(',')[0] || '').trim();
   // Lo que sigue al nombre: roles entre paréntesis y estados separados por comas
   const resto = completo.startsWith(nombre) ? completo.slice(nombre.length) : completo;
-  let mic = 'abierto';
-  if (!/audio/i.test(resto) || RE_SIN_AUDIO.test(resto)) mic = 'sin';
+  // Solo se marca el micrófono si Zoom dice claramente "silenciado" o "no silenciado":
+  // quien no conectó el audio no tiene ninguno de los dos (no se muestra nada)
+  let mic = 'sin';
+  if (RE_SIN_AUDIO.test(resto)) mic = 'sin';
   else if (RE_ABIERTO.test(resto)) mic = 'abierto';
   else if (RE_CERRADO.test(resto)) mic = 'cerrado';
-  return { nombre, mano: RE_MANO.test(resto), mic, yo: RE_YO.test(resto.split(',').slice(0, 3).join(',')) };
+  // Títulos de sección de la lista ("Sala de espera (1)", "Unido (13)"): no son personas
+  const seccion = /^[^()]+\(\d+\)$/.test(nombre) && !/audio|v[ií]deo|mano|hand|\(/i.test(resto)
+    ? (RE_ESPERA.test(nombre) ? 'espera' : 'reunion') : null;
+  return { seccion, nombre, mano: RE_MANO.test(resto), mic, yo: RE_YO.test(resto.split(',').slice(0, 3).join(',')) };
 }
 
 // Id numérico estable a partir del nombre (las pantallas lo usan para identificar filas)
@@ -133,9 +139,11 @@ export function iniciarLector({ alLeer, registro, entorno }) {
     if (d.estado === 'ok') {
       const ahora = Date.now();
       const vistos = new Set();
+      let enEspera = false; // las filas debajo de "Sala de espera (n)" todavía no entraron a la reunión
       for (const fila of d.filas || []) {
         const p = interpretarFila(fila);
-        if (!p.nombre || p.yo || vistos.has(p.nombre)) continue; // "yo" = esta PC
+        if (p.seccion) { enEspera = p.seccion === 'espera'; continue; }
+        if (enEspera || !p.nombre || p.yo || vistos.has(p.nombre)) continue; // "yo" = esta PC
         vistos.add(p.nombre);
         if (p.mano && !manoDesde.has(p.nombre)) manoDesde.set(p.nombre, ahora);
         if (!p.mano) manoDesde.delete(p.nombre);

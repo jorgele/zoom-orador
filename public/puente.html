@@ -66,6 +66,15 @@
   .ajuste { display: flex; align-items: center; justify-content: space-between; padding: .5rem 0; border-top: 1px solid var(--suave); }
   .ajuste:first-of-type { border-top: none; margin-top: .4rem; }
   .ajuste .grupo button { padding: .3rem .7rem; min-width: 2.6rem; margin-left: .25rem; }
+  /* Interruptor (casilla con forma de switch) */
+  .interruptor { position: relative; display: inline-block; width: 2.9rem; height: 1.6rem; flex: 0 0 auto; }
+  .interruptor input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 1; }
+  .interruptor span { position: absolute; inset: 0; border-radius: 1rem; background: #c4cad1; transition: background .2s; }
+  .interruptor span::after { content: ''; position: absolute; top: .2rem; left: .2rem; width: 1.2rem; height: 1.2rem;
+                             border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .2s; }
+  .interruptor input:checked + span { background: #1a7f37; }
+  .interruptor input:checked + span::after { transform: translateX(1.3rem); }
+  .interruptor input:focus-visible + span { outline: 2px solid #2663a5; outline-offset: 2px; }
 
   /* Dispositivos */
   .dispositivos { list-style: none; padding: 0; margin: .6rem 0 0; }
@@ -244,11 +253,13 @@
   </div>
 
   <details class="seccion">
-    <summary>Ajustes de la pantalla del orador<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Tamaño de la letra de la lista y del cronómetro en las pantallas del orador. Se guardan para la cuenta de Zoom en uso. El orador también puede cambiar la letra desde su pantalla."></button></summary>
+    <summary>Ajustes de la pantalla del orador<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Tamaño de la letra de la lista y del cronómetro en las pantallas del orador, y si se ve la hora actual debajo del cronómetro. Se guardan para la cuenta de Zoom en uso. El orador también puede cambiar la letra desde su pantalla."></button></summary>
     <div class="ajuste"><span>Letra de la lista y del mensaje</span>
       <span class="grupo"><button type="button" id="escMenos">A−</button><button type="button" id="escNormal" title="Volver a 100%"><span id="escValor">100%</span></button><button type="button" id="escMas">A+</button></span></div>
     <div class="ajuste"><span>Tamaño del cronómetro</span>
       <span class="grupo"><button type="button" id="ecMenos">−</button><button type="button" id="ecNormal" title="Volver a 100%"><span id="ecValor">100%</span></button><button type="button" id="ecMas">+</button></span></div>
+    <div class="ajuste"><label for="horaActual">Mostrar hora actual</label>
+      <span class="interruptor"><input type="checkbox" id="horaActual"><span></span></span></div>
   </details>
 </div>
 
@@ -613,6 +624,7 @@ function mostrarControles(m) {
   cronoActual = m.crono; cronoRecibido = performance.now();
   $('escValor').textContent = Math.round((m.escala || 1) * 100) + '%';
   $('ecValor').textContent = Math.round((m.escalaCrono || 1) * 100) + '%';
+  $('horaActual').checked = !!m.horaActual;
   sincronizarModo(m.crono);
   $('mensajeActual').hidden = !m.mensaje;
   $('mensajeActual').textContent = m.mensaje ? 'Mostrando: ' + m.mensaje.texto : '';
@@ -675,6 +687,7 @@ $('ecMas').onclick = () => enviar({ tipo: 'escala', que: 'crono', accion: 'mas' 
 $('ecMenos').onclick = () => enviar({ tipo: 'escala', que: 'crono', accion: 'menos' });
 $('ecNormal').onclick = () => enviar({ tipo: 'escala', que: 'crono', accion: 'normal' });
 $('destacarMensaje').onclick = () => enviar({ tipo: 'destacar' });
+$('horaActual').onchange = () => enviar({ tipo: 'horaActual', valor: $('horaActual').checked });
 
 
 // ---- Actualizaciones del programa (desde GitHub) ----
@@ -798,6 +811,7 @@ $('formReunion').onsubmit = e => {
     if (!capa) return;
     capa.remove(); capa = null;
     try { localStorage.setItem('zo_recorrido', '1'); } catch (e) { /* sin almacenamiento */ }
+    fetch('/recorrido', { method: 'POST' }).catch(() => { /* sin servidor: queda en el navegador */ });
     removeEventListener('resize', mostrarPaso);
   }
   function empezar() {
@@ -809,7 +823,7 @@ $('formReunion').onsubmit = e => {
     capa = document.createElement('div');
     capa.id = 'recorrido'; capa.setAttribute('role', 'dialog'); capa.setAttribute('aria-modal', 'true'); capa.setAttribute('aria-label', 'Recorrido por el panel');
     capa.innerHTML = '<div class="foco"></div><div class="paso"><h3></h3><div class="textos"></div><div class="pie">' +
-      '<span class="cuenta"></span><button type="button" class="salir enlace">Salir</button>' +
+      '<span class="cuenta"></span><button type="button" class="salir enlace">Saltar</button>' +
       '<button type="button" class="anterior">← Anterior</button><button type="button" class="siguiente boton-principal">Siguiente →</button></div></div>';
     capa.querySelector('.salir').onclick = terminar;
     capa.querySelector('.anterior').onclick = () => { if (indice > 0) { indice--; mostrarPaso(); } };
@@ -825,9 +839,13 @@ $('formReunion').onsubmit = e => {
   }
   document.getElementById('verRecorrido').onclick = empezar;
   // Primera vez: cuando el panel ya mostró sus secciones
+  // (Salir, Escape o Terminar cuentan igual: no vuelve a salir solo)
   let visto = false;
   try { visto = localStorage.getItem('zo_recorrido') === '1'; } catch (e) { /* sin almacenamiento */ }
-  if (!visto) setTimeout(() => { if (!capa && !document.querySelector('#pendientes .pendiente')) empezar(); }, 1500);
+  if (!visto) fetch('/recorrido').then(r => r.json()).catch(() => ({})).then(r => {
+    if (r.visto) { try { localStorage.setItem('zo_recorrido', '1'); } catch (e) { /* sin almacenamiento */ } return; }
+    setTimeout(() => { if (!capa && !document.querySelector('#pendientes .pendiente')) empezar(); }, 1500);
+  });
 })();
 </script>
 </body>

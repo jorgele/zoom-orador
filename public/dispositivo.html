@@ -74,6 +74,11 @@
   #crono.pasado #reloj { color: #ff3b3b; }
   #cronoEstado { margin-top: .3rem; color: #888; font-size: 1rem; text-transform: uppercase; letter-spacing: .1em; }
   #crono.pasado #cronoEstado { color: #ff6b6b; }
+  /* Hora actual (opcional): debajo del cronómetro, a un 65% de su tamaño */
+  #horaActual { margin-top: .4rem; color: #9fb4c8; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
+                white-space: nowrap; font-size: calc(2.3rem * var(--escalaCrono));
+                font-size: calc(clamp(2.6rem, 6vw, 9rem) * .65 * var(--escalaCrono)); }
+  @media (max-aspect-ratio: 1/1) { #horaActual { font-size: calc(clamp(2.6rem, 11vw, 9rem) * .65 * var(--escalaCrono)); } }
 
   #mensaje { margin: .5rem; padding: 1rem; border-radius: 12px; color: #fff; font-weight: 600;
              background: linear-gradient(135deg, #0d3b66, #14507f); box-shadow: 0 4px 14px rgba(0,0,0,.35);
@@ -143,6 +148,15 @@
   details.ajustes summary { cursor: pointer; font-size: .95rem; }
   .ajuste { display: flex; align-items: center; justify-content: space-between; margin-top: .6rem; }
   .ajuste span.nombre { font-size: .95rem; }
+  /* Interruptor (casilla con forma de switch) */
+  .interruptor { position: relative; display: inline-block; width: 3.2rem; height: 1.8rem; flex: 0 0 auto; }
+  .interruptor input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 1; }
+  .interruptor span { position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 1rem; background: #444; transition: background .2s; }
+  .interruptor span::after { content: ''; position: absolute; top: .2rem; left: .2rem; width: 1.4rem; height: 1.4rem;
+                             border-radius: 50%; background: #eee; transition: transform .2s; }
+  .interruptor input:checked + span { background: #1a7f37; }
+  .interruptor input:checked + span::after { transform: translateX(1.4rem); }
+  .interruptor input:disabled + span { opacity: .4; }
   .ajuste .grupo button { font-size: .95rem; padding: .35rem .7rem; margin-left: .3rem; border-radius: 6px;
                           border: 1px solid #555; background: #2a2a2a; color: #eee; cursor: pointer; min-width: 2.6rem; }
 
@@ -182,6 +196,7 @@
       <span class="etiqueta">Reloj</span>
       <button type="button" id="cronoMenos" title="Reloj más chico">−</button>
       <button type="button" id="cronoMas" title="Reloj más grande">+</button>
+      <button type="button" id="pantallaCompleta" title="Ocupar toda la pantalla" hidden>⛶</button>
       <a id="enlaceCert" href="/certificado" title="Quitar el aviso &quot;No seguro&quot;" hidden>Certificado</a>
     </span>
   </div>
@@ -194,6 +209,7 @@
       <div id="crono" class="pausa">
         <div id="reloj">00:00</div>
         <div id="cronoEstado">detenido</div>
+        <div id="horaActual" hidden></div>
       </div>
       <div id="mensaje" hidden></div>
     </aside>
@@ -252,6 +268,8 @@
       <span class="grupo"><button type="button" class="control" id="aMenos">A−</button><button type="button" class="control" id="aNormal" title="Volver a 100%"><span id="aEscala">100%</span></button><button type="button" class="control" id="aMas">A+</button></span></div>
     <div class="ajuste"><span class="nombre">Tamaño del cronómetro</span>
       <span class="grupo"><button type="button" class="control" id="acMenos">−</button><button type="button" class="control" id="acNormal" title="Volver a 100%"><span id="aEscalaCrono">100%</span></button><button type="button" class="control" id="acMas">+</button></span></div>
+    <div class="ajuste"><label class="nombre" for="aHoraActual">Mostrar hora actual</label>
+      <span class="interruptor"><input type="checkbox" class="control" id="aHoraActual"><span></span></span></div>
   </details>
 </div>
 
@@ -395,6 +413,10 @@ setInterval(() => {
     $('crono').classList.toggle('pausa', !c.corriendo);
     const fin = c.modo === 'hora' && c.hora ? `fin ${c.hora}` : '';
     $('cronoEstado').textContent = l.pasado ? 'tiempo excedido' : !c.corriendo ? (c.transcurrido ? 'en pausa' : (fin || 'detenido')) : fin;
+    if (!$('horaActual').hidden) {
+      const d = new Date();
+      $('horaActual').textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    }
     // Destello rojo al llegar a 0 y cada 30 s de exceso (con el cronómetro en marcha)
     if (l.pasado && c.corriendo) {
       const tramo = Math.floor(l.excedido / 30000);
@@ -547,6 +569,22 @@ $('vistaOrador').addEventListener('mousedown', empezarPresion);
 // Usar los botones de la barra la mantiene visible otros 20 s
 $('barraOrador').addEventListener('click', mostrarBarra);
 
+// Pantalla completa (sin pestañas ni barra del navegador): el navegador solo la permite tras un
+// toque, así que el orador entra con el primer toque en la pantalla (y con el botón ⛶ de la barra).
+const docEl = document.documentElement;
+const pedirCompleta = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+const enCompleta = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+function pantallaCompleta() {
+  if (rol !== 'orador' || !pedirCompleta || enCompleta()) return;
+  try {
+    const p = pedirCompleta.call(docEl, { navigationUI: 'hide' });
+    if (p && p.catch) p.catch(e => diag('pantalla completa negada (' + e.name + ')'));
+  } catch (e) { diag('pantalla completa: ' + e.message); }
+}
+$('pantallaCompleta').hidden = !pedirCompleta;
+$('pantallaCompleta').onclick = pantallaCompleta;
+$('vistaOrador').addEventListener('click', pantallaCompleta);
+
 // ==================================================================
 // Vista ASISTENTE: controles del cronómetro y de mensajes
 // ==================================================================
@@ -583,6 +621,9 @@ $('formMensaje').onsubmit = e => {
 };
 $('quitarMensaje').onclick = () => enviar({ tipo: 'borrarMensaje' });
 $('llamarAtencion').onclick = () => enviar({ tipo: 'alerta' });
+$('aHoraActual').onchange = () => {
+  if (!enviar({ tipo: 'horaActual', valor: $('aHoraActual').checked })) $('aHoraActual').checked = !$('aHoraActual').checked;
+};
 
 // Llamada de atención: la pantalla entera destella en rojo varias veces
 function llamarAtencion() {
@@ -602,6 +643,8 @@ function habilitarControles(si) {
 function aplicarEstado(m) {
   crono = m.crono; cronoRecibido = performance.now();
   aplicarEscala(m.escala || 1, m.escalaCrono || 1);
+  $('horaActual').hidden = !m.horaActual;
+  $('aHoraActual').checked = !!m.horaActual;
   const participantes = m.participantes || [];
   if (rol === 'orador') {
     mostrarLista(m.conectado, participantes);

@@ -281,6 +281,14 @@ async function atenderLocal(req, res) {
   // Otra copia del programa (abrieron el acceso directo de nuevo) pide mostrar el panel
   if (url.pathname === '/mostrar') { mostrarPanel(); return json(res, { ok: true }); }
 
+  // Recorrido de bienvenida del panel: se recuerda acá (y no solo en el navegador del panel,
+  // que se cierra a la fuerza y puede no llegar a guardar lo suyo)
+  if (url.pathname === '/recorrido') {
+    const config = leerConfig();
+    if (req.method === 'POST' && !config.recorridoVisto) { config.recorridoVisto = true; guardarConfig(config); }
+    return json(res, { visto: !!config.recorridoVisto });
+  }
+
   if (url.pathname === '/info') {
     const direcciones = ipsLocales().map(ip => `https://${ip}:${PORT_SEGURO}`);
     // Código QR (SVG) de cada dirección, para conectar un dispositivo escaneándolo con la cámara
@@ -383,7 +391,7 @@ function guardarAjustes(ahora = false) {
     if (!cuenta) return;
     const antes = cuenta.ajustes || {};
     cuenta.ajustes = {
-      escala, escalaCrono, modo: crono.modo, hora: crono.hora,
+      escala, escalaCrono, horaActual, modo: crono.modo, hora: crono.hora,
       // en modo "hora de fin" la duración se calcula sola: se guardan los minutos de la regresiva
       minutos: crono.modo === 'reg' ? Math.round(crono.duracion / 60000) : (antes.minutos || 10),
     };
@@ -398,6 +406,7 @@ function aplicarAjustes(a) {
   const tamaño = v => (Number(v) >= 0.5 && Number(v) <= 3 ? Math.round(Number(v) * 10) / 10 : 1);
   escala = tamaño(a.escala);
   escalaCrono = tamaño(a.escalaCrono);
+  horaActual = a.horaActual === true;
   // El cronómetro solo se cambia si está detenido y en cero (no se pisa uno en uso)
   if (!crono.corriendo && crono.acumulado === 0) {
     if (['asc', 'reg', 'hora'].includes(a.modo)) crono.modo = a.modo;
@@ -407,6 +416,7 @@ function aplicarAjustes(a) {
 }
 let escala = 1;      // tamaño de letra de la lista en las pantallas del orador (compartido: 0.5 a 3)
 let escalaCrono = 1; // tamaño del cronómetro en las pantallas del orador (compartido: 0.5 a 3)
+let horaActual = false; // mostrar la hora actual debajo del cronómetro del orador (compartido)
 
 const transcurrido = () => crono.acumulado + (crono.corriendo ? Date.now() - crono.desde : 0);
 
@@ -467,6 +477,7 @@ const estado = () => ({
   mensaje,
   escala,
   escalaCrono,
+  horaActual,
 });
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
@@ -594,6 +605,11 @@ function procesarOrden(m) {
       guardarAjustes();
       break;
     }
+    case 'horaActual':
+      // Mostrar u ocultar la hora actual debajo del cronómetro del orador
+      horaActual = m.valor === true;
+      guardarAjustes();
+      break;
     case 'destacar':
       // Volver a destacar el mensaje actual en las pantallas del orador (aviso de un momento)
       if (!mensaje) return;
@@ -889,7 +905,7 @@ const registro = texto => {
 const quien = ws => `${ws.rol || 'dispositivo'} · código ${ws.huella ? codigoDe(ws.huella) : '?'} · ${ws.nombre || '?'} (${ws.ip || '?'}:${ws.puerto || '?'})`;
 
 // Lo único que puede ordenar un asistente: cronómetro y mensajes
-const ORDENES_ASISTENTE = ['crono', 'mensaje', 'borrarMensaje', 'alerta', 'escala', 'destacar'];
+const ORDENES_ASISTENTE = ['crono', 'mensaje', 'borrarMensaje', 'alerta', 'escala', 'destacar', 'horaActual'];
 
 function admitir(ws) {
   // Primero se le dice al dispositivo en qué rol entra: la página muestra esa vista
@@ -1074,6 +1090,9 @@ function iniciarAplicacion() {
     alAbrir: abrirPanel,
     alSalir: alCerrar,
     registro,
+    // Al anclar el panel a la barra de tareas: abre el programa (no Edge), con su ícono
+    relanzar: `"${process.execPath}" "${process.argv[1]}"`,
+    icono: path.join(CARPETA, 'zoom-orador.ico'),
   });
   actualizarBandeja();
   crearIcono(CARPETA).then(png => {
