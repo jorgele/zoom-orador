@@ -76,13 +76,16 @@
   @media (max-aspect-ratio: 1/1) { #reloj.largo { font-size: calc(clamp(2.4rem, 9vw, 8rem) * var(--escalaCrono)); } }
   #aReloj.largo { font-size: clamp(2.4rem, 12vw, 4.4rem); }
   #crono.pasado #reloj { color: #ff3b3b; }
-  #cronoEstado { margin-top: .3rem; color: #888; font-size: 1rem; text-transform: uppercase; letter-spacing: .1em; }
+  /* Estado y hora pegados a los números; todo el bloque crece o se achica con el mismo valor (--escalaCrono) */
+  #reloj { line-height: .85; }
+  #cronoEstado { margin-top: .2rem; color: #888; font-size: calc(1rem * var(--escalaCrono)); line-height: 1.1;
+                 text-transform: uppercase; letter-spacing: .1em; }
   #crono.pasado #cronoEstado { color: #ff6b6b; }
-  /* Hora actual (opcional): debajo del cronómetro, a un 65% de su tamaño */
+  /* Hora actual (opcional): debajo del cronómetro, a la mitad de su tamaño */
   #horaActual { margin-top: .4rem; color: #9fb4c8; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
-                white-space: nowrap; font-size: calc(2.3rem * var(--escalaCrono));
-                font-size: calc(clamp(2.6rem, 6vw, 9rem) * .65 * var(--escalaCrono)); }
-  @media (max-aspect-ratio: 1/1) { #horaActual { font-size: calc(clamp(2.6rem, 11vw, 9rem) * .65 * var(--escalaCrono)); } }
+                white-space: nowrap; font-size: calc(1.75rem * var(--escalaCrono));
+                font-size: calc(clamp(2.6rem, 6vw, 9rem) * .5 * var(--escalaCrono)); line-height: .85; }
+  @media (max-aspect-ratio: 1/1) { #horaActual { font-size: calc(clamp(2.6rem, 11vw, 9rem) * .5 * var(--escalaCrono)); } }
 
   #mensaje { margin: .5rem; padding: 1rem; border-radius: 12px; color: #fff; font-weight: 600;
              background: linear-gradient(135deg, #0d3b66, #14507f); box-shadow: 0 4px 14px rgba(0,0,0,.35);

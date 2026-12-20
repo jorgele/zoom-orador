@@ -162,7 +162,7 @@
   <h1>Zoom → Orador</h1>
   <button type="button" class="ayudaBoton" id="verRecorrido" title="Recorrido por el panel">❓ Ayuda</button>
   <span id="estado">Cargando…</span>
-  <span id="enReunionCtrl" hidden><button type="button" id="salir">Salir de la reunión</button></span>
+  <span id="enReunionCtrl" hidden><button type="button" id="salir">Desconectar de la reunión</button></span>
 </div>
 
 <div id="versionNueva" class="pendiente" hidden><b>Hay una versión nueva del programa en la carpeta.</b> Para usarla, salí de Zoom Orador (clic derecho en su ícono junto al reloj → <b>Salir</b>) y abrilo de nuevo.</div>
@@ -493,7 +493,6 @@ function mostrarZoom(z, motorListo, m) {
   if (!modoApp) leyoApp = false;
   // Mientras arranca ("Buscando…") no hace falta alarmar
   mostrarAvisoApp(modoApp && z.estado !== 'conectado' && !/^Buscando/.test(z.detalle || '') ? z.detalle : '');
-  $('salir').textContent = modoApp ? 'Dejar de usar la app de Zoom' : 'Salir de la reunión';
   const enCurso = z.estado === 'conectado' || z.estado === 'conectando' || z.estado === 'esperando';
   $('formReunion').hidden = enCurso || !$('panelCuentas').hidden;
   if (enCurso) $('panelCuentas').hidden = true;
