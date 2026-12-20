@@ -109,6 +109,7 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
 - 1.6.2: bloque del crono más compacto (estado pegado, hora al 50%, todo con --escalaCrono); botón del puente
   siempre "Desconectar de la reunión". Versiones: SIEMPRE X.Y.Z numérico (actualizar.js compara con split('.').map(Number);
   nada de letras). Cambios chicos → último número.
+- 1.6.3: estado del crono = 17% del tamaño de los números (más chico que la hora, 50%). Ojo: horizontal con reloj al 200% los números no entran (venía de antes).
 - Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`, `ZO_CONSOLA=1`, `SIN_BANDEJA=1`.
 
 ## Cómo probar (lecciones aprendidas)

@@ -78,8 +78,10 @@
   #crono.pasado #reloj { color: #ff3b3b; }
   /* Estado y hora pegados a los números; todo el bloque crece o se achica con el mismo valor (--escalaCrono) */
   #reloj { line-height: .85; }
-  #cronoEstado { margin-top: .2rem; color: #888; font-size: calc(1rem * var(--escalaCrono)); line-height: 1.1;
-                 text-transform: uppercase; letter-spacing: .1em; }
+  /* Estado ("detenido", "fin 20:30"…): proporcional a los números y bastante más chico que la hora */
+  #cronoEstado { margin-top: .2rem; color: #888; line-height: 1.1; text-transform: uppercase; letter-spacing: .1em;
+                 font-size: calc(1rem * var(--escalaCrono)); font-size: calc(clamp(2.6rem, 6vw, 9rem) * .17 * var(--escalaCrono)); }
+  @media (max-aspect-ratio: 1/1) { #cronoEstado { font-size: calc(clamp(2.6rem, 11vw, 9rem) * .17 * var(--escalaCrono)); } }
   #crono.pasado #cronoEstado { color: #ff6b6b; }
   /* Hora actual (opcional): debajo del cronómetro, a la mitad de su tamaño */
   #horaActual { margin-top: .4rem; color: #9fb4c8; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
