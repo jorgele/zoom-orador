@@ -879,7 +879,9 @@ $('formReunion').onsubmit = e => {
     { t: 'Bienvenido a Zoom Orador', p: ['Esta PC entra a la reunión de Zoom como un participante más ("Panel orador") y reparte la lista de participantes, el cronómetro y los mensajes a las tablets y teléfonos del lugar.', 'Te muestro en un minuto cada parte del panel. Lo podés repetir cuando quieras con el botón ❓ Ayuda.'] },
     { sel: '#estado', t: 'Estado de la conexión', p: ['Acá ves siempre si Zoom Orador está conectado a la reunión, esperando que lo admitan o desconectado.'] },
     { sel: '#panelCuentas', t: 'Cuentas de Zoom', p: ['Lo primero: cargar la cuenta de Zoom de tu congregación, con su nombre, Client ID y Client Secret.', 'Si no los tenés, el botón 📖 abre un paso a paso para crearlos en Zoom.'] },
-    { sel: '#formReunion', t: 'Conectar la reunión', p: ['Elegí la congregación, poné el número y el código de la reunión y tocá Conectar.', 'Si hay sala de espera, admití a "Panel orador" desde Zoom.'], o: 'Con la cuenta cargada, acá vas a conectar la reunión: elegís la congregación, ponés el número y el código de la reunión y tocás Conectar.' },
+    { sel: '#formReunion', t: 'Conectar la reunión', p: ['Elegí la congregación, poné el número y el código de la reunión y tocá Conectar.', 'Si hay sala de espera, admití a "Panel orador" desde Zoom.'], o: 'Con la cuenta cargada, acá vas a conectar la reunión: elegís la congregación, ponés el número y el código de la reunión y tocás Conectar.',
+      // Ya conectado: el formulario no está; se señala el botón para desconectarse
+      alt: '#salir', ap: ['Ya estás conectado a una reunión. Para conectar otra, primero tocá "Desconectar de la reunión": ahí vuelven a aparecer la congregación, el número y el código.'] },
     { sel: '#controles .principal .tarjeta', t: 'Cronómetro', p: ['Se maneja desde acá o desde un asistente. El orador lo ve grande, y en rojo si se pasa del tiempo.'], o: 'Cuando haya una cuenta cargada, acá vas a tener el cronómetro para el orador: hacia adelante, regresivo o hasta una hora.' },
     { sel: '#formMensaje', t: 'Mensajes al orador', p: ['Escribí un mensaje corto y aparece en la pantalla del orador, destacado 10 segundos. "Llamar la atención" hace destellar su pantalla en rojo.'], o: 'También vas a poder mandarle mensajes cortos al orador y llamarle la atención con un destello.' },
     { sel: '#orador', t: 'Tablets y teléfonos', p: ['Con "Conectar con QR" sumás un dispositivo: lo escanea con la cámara (en el mismo Wi-Fi), le ponés un nombre y lo aprobás como orador o asistente.', 'Acá ves cuáles están conectados y podés cambiarles el nombre, el rol o quitarlos.'] },
@@ -890,12 +892,14 @@ $('formReunion').onsubmit = e => {
 
   function mostrarPaso() {
     const paso = pasos[indice];
-    const objetivo = paso.sel && document.querySelector(paso.sel);
+    let objetivo = paso.sel && document.querySelector(paso.sel);
+    let textos = paso.p;
+    if (!visible(objetivo) && paso.alt && visible(document.querySelector(paso.alt))) { objetivo = document.querySelector(paso.alt); textos = paso.ap; }
     const ver = visible(objetivo);
     if (ver) objetivo.scrollIntoView({ block: 'center' });
     const foco = capa.querySelector('.foco'), caja = capa.querySelector('.paso');
     caja.querySelector('h3').textContent = paso.t;
-    caja.querySelector('.textos').replaceChildren(...(ver || !paso.o ? paso.p : [paso.o]).map(t => Object.assign(document.createElement('p'), { textContent: t })));
+    caja.querySelector('.textos').replaceChildren(...(ver || !paso.o ? textos : [paso.o]).map(t => Object.assign(document.createElement('p'), { textContent: t })));
     caja.querySelector('.cuenta').textContent = (indice + 1) + ' de ' + pasos.length;
     caja.querySelector('.anterior').hidden = indice === 0;
     caja.querySelector('.siguiente').textContent = indice === pasos.length - 1 ? 'Terminar' : 'Siguiente →';

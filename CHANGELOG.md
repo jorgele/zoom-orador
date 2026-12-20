@@ -9,6 +9,10 @@ Los números de versión tienen tres partes, por ejemplo **1.7.0**:
 
 Las descargas de cada versión están en [Releases](https://github.com/jorgele/zoom-orador/releases).
 
+## 1.9.1 — 20/12/2026
+- Recorrido de ayuda: con una reunión ya conectada, el paso "Conectar la reunión" señala el botón
+  "Desconectar de la reunión" en lugar de quedar flotando en el medio.
+
 ## 1.9.0 — 20/12/2026
 - Al conectar un dispositivo con el **código QR**, la ventana del QR muestra enseguida su ficha para ponerle nombre
   y elegir si es orador o asistente (antes el QR la tapaba). Al aprobarlo, la ventana se cierra sola.
