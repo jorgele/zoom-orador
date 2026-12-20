@@ -923,6 +923,12 @@ function admitir(ws) {
     let m;
     try { m = JSON.parse(msg); } catch { return; }
     if (m.tipo === 'latido') { ws.vivo = true; return; } // la página avisa que sigue viva
+    // Cualquier dispositivo aprobado puede cambiar su propio nombre (desde su ⚙ Ajustes)
+    if (m.tipo === 'renombrarme') {
+      const a = aprobados.find(x => x.huella === ws.huella);
+      if (a && nombreDisp(m.nombre) && nombreDisp(m.nombre) !== a.nombre) procesarOrden({ tipo: 'dispositivo', accion: 'renombrar', id: idPublico(a), nombre: m.nombre });
+      return;
+    }
     // El orador solo puede cambiar el tamaño de la letra (sus botones A− / A+)
     if (ws.rol === 'orador' && m.tipo === 'escala') return procesarOrden(m);
     if (ws.rol !== 'asistente' || !ORDENES_ASISTENTE.includes(m.tipo)) {

@@ -510,8 +510,10 @@ function mostrarZoom(z, motorListo, m) {
 // ---- Cronómetro y mensajes ----
 const enviar = obj => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); };
 const mmss = ms => {
-  const s = Math.floor(ms / 1000);
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  // Hasta 59:59 se muestra mm:ss; desde una hora, h:mm:ss (90 minutos = 1:30:00)
+  const s = Math.floor(ms / 1000), dos = n => String(n).padStart(2, '0');
+  if (s >= 3600) return `${Math.floor(s / 3600)}:${dos(Math.floor(s / 60) % 60)}:${dos(s % 60)}`;
+  return `${dos(Math.floor(s / 60))}:${dos(s % 60)}`;
 };
 
 // Lectura del cronómetro (misma lógica que la pantalla del orador).

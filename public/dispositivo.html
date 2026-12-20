@@ -71,6 +71,10 @@
            font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
   @media (max-aspect-ratio: 1/1) { #reloj { font-size: calc(clamp(2.6rem, 11vw, 9rem) * var(--escalaCrono)); } }
   #crono.pausa #reloj { color: #777; }
+  #reloj.largo, #aReloj.largo { letter-spacing: -.02em; transform-origin: center; }
+  #reloj.largo { font-size: calc(clamp(2.2rem, 4.4vw, 6.6rem) * var(--escalaCrono)); }
+  @media (max-aspect-ratio: 1/1) { #reloj.largo { font-size: calc(clamp(2.4rem, 9vw, 8rem) * var(--escalaCrono)); } }
+  #aReloj.largo { font-size: clamp(2.4rem, 12vw, 4.4rem); }
   #crono.pasado #reloj { color: #ff3b3b; }
   #cronoEstado { margin-top: .3rem; color: #888; font-size: 1rem; text-transform: uppercase; letter-spacing: .1em; }
   #crono.pasado #cronoEstado { color: #ff6b6b; }
@@ -160,6 +164,38 @@
   .ajuste .grupo button { font-size: .95rem; padding: .35rem .7rem; margin-left: .3rem; border-radius: 6px;
                           border: 1px solid #555; background: #2a2a2a; color: #eee; cursor: pointer; min-width: 2.6rem; }
 
+  /* ================= Ajustes del dispositivo (botón ⚙) ================= */
+  /* Discreto: hay que mantenerlo apretado 2 s (un aro se va llenando); un toque corto no hace nada */
+  #botonAjustes { position: absolute; right: .7rem; bottom: .7rem; z-index: 11; width: 2.3rem; height: 2.3rem;
+                  border-radius: 50%; border: 0; background: transparent; color: #777; font-size: 1.25rem;
+                  line-height: 1; padding: 0; cursor: pointer; opacity: .3; transition: opacity .2s;
+                  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  #botonAjustes svg { position: absolute; top: -.35rem; left: -.35rem; width: 3rem; height: 3rem; transform: rotate(-90deg);
+                      pointer-events: none; }
+  #botonAjustes circle { fill: none; stroke: #ffd54a; stroke-width: 3; stroke-dasharray: 113; stroke-dashoffset: 113; }
+  #botonAjustes.apretando { opacity: 1; color: #ffd54a; }
+  #botonAjustes.apretando circle { stroke-dashoffset: 0; transition: stroke-dashoffset 2s linear; }
+  .botonAjustesAsist { background: none; border: 1px solid #444; border-radius: 8px; color: #bbb; font-size: 1rem;
+                       padding: .3rem .6rem; margin-left: .6rem; cursor: pointer; }
+  #ajustesDisp { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 18; background: rgba(0,0,0,.7);
+                 display: flex; overflow-y: auto; padding: 1rem; }
+  #ajustesDisp .hoja { margin: auto; width: 100%; max-width: 30rem; background: #1c1c1c; border-radius: 16px;
+                       padding: 1.1rem 1.2rem 1.2rem; box-shadow: 0 20px 60px rgba(0,0,0,.6); font-size: 1.05rem; }
+  #ajustesDisp h2 { margin: 0; font-size: 1.3rem; display: flex; justify-content: space-between; align-items: center; }
+  #ajustesDisp h2 button { background: none; border: 0; color: #aaa; font-size: 1.6rem; cursor: pointer; padding: 0 .3rem; }
+  #ajustesDisp .datos { color: #999; font-size: .95rem; margin: .3rem 0 .4rem; }
+  #ajustesDisp .fila { display: flex; align-items: center; justify-content: space-between; gap: .6rem;
+                       padding: .7rem 0; border-top: 1px solid #2a2a2a; flex-wrap: wrap; }
+  #ajustesDisp .fila > span { color: #ccc; }
+  #ajustesDisp .nota { color: #888; font-size: .85rem; flex-basis: 100%; }
+  #ajustesDisp input[type=text] { flex: 1; min-width: 10rem; font-size: 1.05rem; padding: .5rem; border-radius: 8px;
+                                  border: 1px solid #444; background: #222; color: #eee; }
+  #ajustesDisp button.accion, #ajustesDisp a.accion { font-size: 1rem; padding: .5rem .8rem; border-radius: 8px;
+                       border: 1px solid #555; background: #2a2a2a; color: #eee; cursor: pointer; text-decoration: none; }
+  #ajustesDisp button.principal { background: #1a7f37; border-color: #1a7f37; }
+  #ajustesDisp .grupo button { min-width: 2.6rem; margin-left: .3rem; }
+  #ajNombreOk { color: #8c8; font-size: .9rem; flex-basis: 100%; min-height: 1.2em; }
+
   /* ================= Comunes ================= */
   #bloqueo { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 20; background: #111; display: flex;
              text-align: center; padding: 2rem; overflow-y: auto; }
@@ -214,6 +250,7 @@
       <div id="mensaje" hidden></div>
     </aside>
   </div>
+  <button type="button" id="botonAjustes" title="Mantener apretado para ver los ajustes" aria-label="Ajustes de este dispositivo (mantener apretado)">⚙<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18"/></svg></button>
   <div id="mensajeFlotante" hidden>
     <div class="etiqueta">Mensaje</div>
     <div class="texto" id="mensajeFlotanteTexto"></div>
@@ -226,7 +263,7 @@
 <div id="vistaAsistente" hidden>
   <div class="cabecera">
     <span><span class="codigoDisp" title="Código de este dispositivo"></span><span class="nombrePropio"></span><span class="pantallaOk" title="La pantalla se mantiene encendida" hidden>☀</span><b>Asistente</b></span>
-    <span id="aResumen">—</span>
+    <span><span id="aResumen">—</span><button type="button" class="botonAjustesAsist" id="botonAjustesA" title="Ajustes de este dispositivo" aria-label="Ajustes de este dispositivo">⚙</button></span>
   </div>
 
   <div class="caja">
@@ -271,6 +308,32 @@
     <div class="ajuste"><label class="nombre" for="aHoraActual">Mostrar hora actual</label>
       <span class="interruptor"><input type="checkbox" class="control" id="aHoraActual"><span></span></span></div>
   </details>
+</div>
+
+<!-- Ajustes propios de este dispositivo (botón ⚙) -->
+<div id="ajustesDisp" hidden role="dialog" aria-modal="true" aria-labelledby="ajTitulo">
+  <div class="hoja">
+    <h2><span id="ajTitulo">Este dispositivo</span><button type="button" id="ajCerrar" aria-label="Cerrar">✕</button></h2>
+    <div class="datos">Código <span class="codigoDisp"></span><span id="ajPC"></span></div>
+    <form class="fila" id="ajFormNombre">
+      <span>Nombre</span>
+      <input type="text" id="ajNombre" maxlength="40" autocomplete="off" placeholder="Ej.: Tablet del orador">
+      <button type="submit" class="accion principal">Guardar</button>
+      <div id="ajNombreOk"></div>
+    </form>
+    <div class="fila" id="ajFilaCompleta"><span>Pantalla completa</span>
+      <button type="button" class="accion" id="ajCompleta">Activar</button>
+      <div class="nota">Oculta las pestañas y la barra del navegador. Se sale deslizando desde arriba o con el botón Atrás.</div></div>
+    <div class="fila soloOrador"><span>Letra de la lista</span>
+      <span class="grupo"><button type="button" class="accion" id="ajMenos">A−</button><button type="button" class="accion" id="ajMas">A+</button></span></div>
+    <div class="fila soloOrador"><span>Tamaño del reloj</span>
+      <span class="grupo"><button type="button" class="accion" id="ajCronoMenos">−</button><button type="button" class="accion" id="ajCronoMas">+</button></span></div>
+    <div class="fila"><span>Pantalla siempre encendida</span><span id="ajPantalla">—</span></div>
+    <div class="fila" id="ajFilaCert"><span>Certificado de seguridad</span>
+      <a class="accion" href="/certificado">Instalar</a>
+      <div class="nota">Quita el aviso "No seguro" del navegador. Se instala una sola vez por dispositivo.</div></div>
+    <div class="fila"><span>Si algo no se ve bien</span><button type="button" class="accion" id="ajRecargar">↻ Recargar</button></div>
+  </div>
 </div>
 
 <!-- Conectando / esperando aprobación / rechazado -->
@@ -377,8 +440,10 @@ $('formNombre').onsubmit = e => {
 // Se cuenta localmente a partir del tiempo transcurrido que manda el servidor.
 // ==================================================================
 const mmss = ms => {
-  const s = Math.floor(ms / 1000);
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  // Hasta 59:59 se muestra mm:ss; desde una hora, h:mm:ss (90 minutos = 1:30:00)
+  const s = Math.floor(ms / 1000), dos = n => String(n).padStart(2, '0');
+  if (s >= 3600) return `${Math.floor(s / 3600)}:${dos(Math.floor(s / 60) % 60)}:${dos(s % 60)}`;
+  return `${dos(Math.floor(s / 60))}:${dos(s % 60)}`;
 };
 function leerCrono(c, recibido) {
   if (!c) return { texto: '00:00', pasado: false, excedido: 0 };
@@ -409,6 +474,7 @@ setInterval(() => {
   const c = crono || {};
   if (rol === 'orador') {
     $('reloj').textContent = l.texto;
+    $('reloj').classList.toggle('largo', l.texto.length > 6); // con horas: un poco más chico para que entre
     $('crono').classList.toggle('pasado', l.pasado);
     $('crono').classList.toggle('pausa', !c.corriendo);
     const fin = c.modo === 'hora' && c.hora ? `fin ${c.hora}` : '';
@@ -426,6 +492,7 @@ setInterval(() => {
     }
   } else if (rol === 'asistente') {
     $('aReloj').textContent = l.texto;
+    $('aReloj').classList.toggle('largo', l.texto.length > 6);
     $('aReloj').classList.toggle('pasado', l.pasado);
     $('aRelojNota').textContent = notaCrono(crono, l);
   }
@@ -464,6 +531,7 @@ let manosVistas = ','; // ids con la mano levantada en la actualización anterio
 function mostrarLista(conectado, participantes) {
   $('avisoReunion').textContent = conectado ? '' : 'Reunión no conectada';
   $('vacio').hidden = participantes.length > 0;
+  $('vacio').textContent = conectado ? 'Reunión conectada · todavía no hay participantes' : 'Esperando la reunión…';
   // Arriba: manos levantadas (en orden de llegada) y otras reacciones. Abajo: el resto, alfabético.
   const porNombre = (a, b) => a.nombre.localeCompare(b.nombre, 'es');
   const conMano = participantes.filter(p => p.mano).sort((a, b) => a.manoDesde - b.manoDesde);
@@ -584,6 +652,68 @@ function pantallaCompleta() {
 $('pantallaCompleta').hidden = !pedirCompleta;
 $('pantallaCompleta').onclick = pantallaCompleta;
 $('vistaOrador').addEventListener('click', pantallaCompleta);
+
+// ==================================================================
+// Ajustes propios de este dispositivo (botón ⚙): nombre, pantalla completa, letra, certificado…
+// ==================================================================
+function actualizarAjustes() {
+  $('ajCompleta').textContent = enCompleta() ? 'Salir' : 'Activar';
+  const ok = (bloqueoPantalla && !bloqueoPantalla.released) || videoActivo;
+  $('ajPantalla').textContent = ok ? '☀ Sí' : 'No (tocá la pantalla una vez)';
+}
+function abrirAjustes(e) {
+  if (e) e.stopPropagation();
+  clearTimeout(temporizadorPresion);
+  Array.prototype.forEach.call(document.querySelectorAll('#ajustesDisp .soloOrador'), x => { x.hidden = rol !== 'orador'; });
+  $('ajFilaCompleta').hidden = !pedirCompleta;
+  $('ajFilaCert').hidden = location.protocol !== 'https:';
+  $('ajNombre').value = nombrePropio();
+  $('ajNombreOk').textContent = '';
+  actualizarAjustes();
+  $('ajustesDisp').hidden = false;
+}
+function cerrarAjustes() { $('ajustesDisp').hidden = true; }
+// En el orador el ⚙ se abre solo manteniéndolo apretado 2 s (para que no se abra por accidente)
+let temporizadorAjustes = null;
+function apretarAjustes(e) {
+  e.stopPropagation();
+  if (e.cancelable) e.preventDefault(); // sin menú de "mantener apretado" ni selección de texto
+  clearTimeout(temporizadorAjustes);
+  $('botonAjustes').classList.add('apretando');
+  temporizadorAjustes = setTimeout(() => { soltarAjustes(); abrirAjustes(); }, 2000);
+}
+function soltarAjustes() { clearTimeout(temporizadorAjustes); $('botonAjustes').classList.remove('apretando'); }
+$('botonAjustes').addEventListener('touchstart', apretarAjustes, { passive: false });
+$('botonAjustes').addEventListener('mousedown', apretarAjustes);
+['touchend', 'touchcancel', 'mouseup', 'mouseleave'].forEach(ev => $('botonAjustes').addEventListener(ev, soltarAjustes));
+$('botonAjustes').addEventListener('click', e => e.stopPropagation());
+$('botonAjustes').addEventListener('contextmenu', e => e.preventDefault());
+$('botonAjustesA').onclick = abrirAjustes;
+$('ajCerrar').onclick = cerrarAjustes;
+$('ajustesDisp').addEventListener('click', e => { e.stopPropagation(); if (e.target === $('ajustesDisp')) cerrarAjustes(); });
+$('ajustesDisp').addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
+$('ajustesDisp').addEventListener('mousedown', e => e.stopPropagation());
+document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarAjustes(); });
+$('ajFormNombre').onsubmit = e => {
+  e.preventDefault();
+  const n = $('ajNombre').value.trim().slice(0, 40);
+  if (!n) return;
+  $('ajNombreOk').textContent = enviar({ tipo: 'renombrarme', nombre: n }) ? 'Guardado ✓' : 'Sin conexión: probá de nuevo';
+};
+$('ajCompleta').onclick = () => {
+  if (enCompleta()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+  else {
+    try { const p = pedirCompleta.call(docEl, { navigationUI: 'hide' }); if (p && p.catch) p.catch(err => diag('pantalla completa negada (' + err.name + ')')); }
+    catch (err) { diag('pantalla completa: ' + err.message); }
+  }
+  setTimeout(actualizarAjustes, 400);
+};
+document.addEventListener('fullscreenchange', () => { if (!$('ajustesDisp').hidden) actualizarAjustes(); });
+$('ajMas').onclick = () => enviar({ tipo: 'escala', accion: 'mas' });
+$('ajMenos').onclick = () => enviar({ tipo: 'escala', accion: 'menos' });
+$('ajCronoMas').onclick = () => enviar({ tipo: 'escala', que: 'crono', accion: 'mas' });
+$('ajCronoMenos').onclick = () => enviar({ tipo: 'escala', que: 'crono', accion: 'menos' });
+$('ajRecargar').onclick = () => location.reload();
 
 // ==================================================================
 // Vista ASISTENTE: controles del cronómetro y de mensajes
@@ -722,6 +852,7 @@ function conectar() {
     if (m.tipo === 'rol') {
       mostrarVista(m.rol); sinConexion(false);
       if (m.nombre) mostrarNombrePropio(m.nombre);
+      if (m.servidor) $('ajPC').textContent = ' · conectado a la PC ' + m.servidor;
       if (m.servidor) Array.prototype.forEach.call(document.querySelectorAll('.codigoDisp'), x => { x.title = 'Código de este dispositivo · conectado a la PC ' + m.servidor; });
       return;
     }

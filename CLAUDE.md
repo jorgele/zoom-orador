@@ -101,6 +101,11 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
   también en `config.recorridoVisto` (`/recorrido`), porque el Edge del panel se mata a la fuerza y pierde localStorage.
   Ancla en la barra de tareas: la bandeja pone a la ventana "Zoom Orador…" AppUserModelID `ZoomOrador.Panel` +
   RelaunchCommand (node.exe app.cjs) + ícono .ico (clase C# `Identidad`, cada 1 s). Probado leyendo las propiedades.
+- 1.6.1: orador vacío y conectado: "Reunión conectada · todavía no hay participantes". Botón ⚙ (`#botonAjustes`,
+  abajo a la derecha, casi transparente; se abre SOLO manteniéndolo 2 s, con aro que se llena) → `#ajustesDisp`: nombre
+  (orden `{tipo:'renombrarme'}`, cualquier aprobado, solo el suyo), pantalla completa, letra/reloj, pantalla encendida,
+  certificado, recargar. En el asistente el ⚙ va en la cabecera y abre con un toque.
+  Cronómetro desde 60 min: h:mm:ss (`mmss` en dispositivo y puente); clase `.largo` lo achica si el texto pasa de 6 caracteres.
 - Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`, `ZO_CONSOLA=1`, `SIN_BANDEJA=1`.
 
 ## Cómo probar (lecciones aprendidas)
