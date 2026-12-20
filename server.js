@@ -479,6 +479,17 @@ let aprobados = (() => {
   return [...porHuella.values()];
 })();
 const guardarAprobados = () => fs.writeFileSync(ARCHIVO_DISP, JSON.stringify(aprobados, null, 2));
+// Dispositivos que estuvieron aprobados y se quitaron: si vuelven a pedir acceso (el mismo navegador),
+// su ficha viene con el nombre y el rol que tenían. Solo la huella, nunca el identificador.
+const ARCHIVO_ANTERIORES = path.join(PRIVADO, 'dispositivos-anteriores.json');
+let anteriores = (() => {
+  try { const l = JSON.parse(fs.readFileSync(ARCHIVO_ANTERIORES, 'utf8')); return Array.isArray(l) ? l : []; } catch { return []; }
+})();
+function recordarAnterior(a) {
+  anteriores = [{ huella: a.huella, nombre: a.nombre, rol: a.rol, equipo: a.equipo, hasta: new Date().toISOString() },
+    ...anteriores.filter(x => x.huella !== a.huella)].slice(0, 50);
+  fs.writeFileSync(ARCHIVO_ANTERIORES, JSON.stringify(anteriores, null, 2));
+}
 const huellaDe = id => crypto.createHash('sha256').update(id).digest('hex');
 // Código de 4 cifras que se ve en ambas pantallas, para saber qué dispositivo se aprueba
 const codigoDe = h => String(parseInt(h.slice(0, 8), 16) % 10000).padStart(4, '0');
@@ -524,7 +535,7 @@ function avisarPuente() {
   const texto = JSON.stringify({
     ...estado(),
     dispositivos: {
-      pendientes: [...pendientes].map(([clave, p]) => ({ clave, nombre: p.nombre, equipo: p.equipo, ip: p.ip, codigo: p.codigo })),
+      pendientes: [...pendientes].map(([clave, p]) => ({ clave, nombre: p.nombre, equipo: p.equipo, ip: p.ip, codigo: p.codigo, anterior: p.anterior })),
       aprobados: aprobados.map(a => ({
         id: idPublico(a), rol: a.rol, nombre: a.nombre, equipo: a.equipo, ip: conectados.get(a.huella) || a.ip, desde: a.desde, conectado: conectados.has(a.huella),
         codigo: codigoDe(a.huella),
@@ -567,6 +578,7 @@ function procesarDispositivo(m) {
   if (m.accion === 'quitar' && a) {
     aprobados = aprobados.filter(x => x !== a);
     guardarAprobados();
+    recordarAnterior(a);
     desconectar(a.huella, { tipo: 'revocado' });
     registro(`Quitado: ${a.nombre}`);
   }
@@ -1009,9 +1021,13 @@ function conectarDispositivo(ws, req, esEstaPC) {
 
     const clave = crypto.randomBytes(8).toString('hex');
     const codigo = codigoDe(huella);
-    const pendiente = { ws, huella, nombre: propuesto, equipo, ip, codigo };
+    // ¿Ya había estado aprobado? Se proponen su nombre y su rol de antes
+    const ant = anteriores.find(x => x.huella === huella);
+    const nombreInicial = propuesto || (ant ? nombreDisp(ant.nombre) : '');
+    const pendiente = { ws, huella, nombre: nombreInicial, equipo, ip, codigo,
+      anterior: ant && ROLES.includes(ant.rol) ? { rol: ant.rol, nombre: nombreDisp(ant.nombre) } : null };
     pendientes.set(clave, pendiente);
-    ws.send(JSON.stringify({ tipo: 'pendiente', codigo, nombre: propuesto, servidor: NOMBRE_PC }));
+    ws.send(JSON.stringify({ tipo: 'pendiente', codigo, nombre: nombreInicial, servidor: NOMBRE_PC }));
     avisarPendiente();
     registro(`Esperando aprobación: ${propuesto || equipo} (${equipo}, ${ip}:${req.socket.remotePort}), código ${codigo}`);
     // Mientras espera, quien tiene el dispositivo puede escribir cómo se llama (lo ve el anfitrión)

@@ -119,6 +119,10 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
   primero) → datalist en el puente; elegir un número completa el código.
 - 1.8.0: "🔗 Compartir Zoom Orador" → https://jorgele.github.io/zoom-orador/ (Copiar + navigator.share si hay):
   en el pie del puente (`#compartir`), en la hoja ⚙ de orador/asistente (`#ajCompartir`) y acceso abajo en el asistente.
+- 1.9.0: ventana del QR: si llega un pendiente, el QR (`#qrParte`) se oculta y `#pendientes` se MUEVE a
+  `#qrPendientes` (`ubicarPendientes()`); al aprobar/rechazar se cierra sola; al cerrarla vuelve a su lugar.
+  Quitados → `privado/dispositivos-anteriores.json` (huella, nombre, rol; 50): si vuelve a pedir acceso, ficha
+  "dispositivo conocido" con nombre puesto y su rol marcado ★. Tras un cambio de IP NO se reconoce (localStorage por origen).
 - Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`, `ZO_CONSOLA=1`, `SIN_BANDEJA=1`.
 
 ## Cómo probar (lecciones aprendidas)

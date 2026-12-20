@@ -9,6 +9,12 @@ Los números de versión tienen tres partes, por ejemplo **1.7.0**:
 
 Las descargas de cada versión están en [Releases](https://github.com/jorgele/zoom-orador/releases).
 
+## 1.9.0 — 20/12/2026
+- Al conectar un dispositivo con el **código QR**, la ventana del QR muestra enseguida su ficha para ponerle nombre
+  y elegir si es orador o asistente (antes el QR la tapaba). Al aprobarlo, la ventana se cierra sola.
+- Si se conecta un **dispositivo que ya había estado** (por ejemplo, uno que se quitó), su ficha viene con el
+  nombre y el rol que tenía.
+
 ## 1.8.0 — 20/12/2026
 - **Compartir Zoom Orador**: enlace a la página de instalación, con botón para copiarlo y, en teléfonos y tablets,
   para mandarlo por WhatsApp, correo, etc. Está al pie del panel y en los ajustes (⚙) del orador y del asistente.

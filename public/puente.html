@@ -107,6 +107,8 @@
   .aceptar { background: #1a7f37; color: #fff; border-color: #1a7f37; }
   .rechazar { background: #c62828; color: #fff; border-color: #c62828; }
   .pendiente .asistente { background: #6a1b9a; color: #fff; border-color: #6a1b9a; }
+  .pendiente .yaEstuvo { color: #1a5fb4; font-weight: 600; margin: .2rem 0; }
+  .pendiente .sugerido { box-shadow: 0 0 0 3px #ffc41e; }
 
   /* Código QR */
   .botonQR { font-size: .85rem; padding: .25rem .7rem; margin-left: .6rem; font-weight: normal; }
@@ -119,6 +121,8 @@
   #qrDireccion { font-family: ui-monospace, monospace; font-size: 1.05rem; font-weight: 700; }
   #qrOtras { margin-top: .5rem; font-size: .85rem; }
   #qrOtras button { font-size: .8rem; padding: .2rem .6rem; margin: .2rem; }
+  #qrPendientes { text-align: left; }
+  #qrPendientes .pendiente { margin-bottom: 1rem; }
 
   /* Cuentas de Zoom (una por congregación) */
   #panelCuentas { max-width: 36rem; }
@@ -307,13 +311,17 @@
 <!-- Ventana con el código QR para conectar un dispositivo nuevo -->
 <div id="ventanaQR" hidden>
   <div class="tarjetaQR">
+    <div id="qrParte">
     <h2>Conectar un dispositivo</h2>
     <p class="ayuda">Escaneá este código con la cámara del teléfono o la tablet (tiene que estar en la misma red Wi-Fi).</p>
     <div id="qrImagen"></div>
     <div id="qrDireccion"></div>
     <div id="qrOtras"></div>
-    <p class="ayuda">Después aprobalo acá arriba, eligiendo si es orador o asistente.
+    <p class="ayuda">Cuando se conecte, aparece acá mismo para ponerle nombre y elegir si es orador o asistente.
     La primera vez el navegador puede avisar "conexión no privada": <b>Configuración avanzada → Continuar</b>.</p>
+    </div>
+    <!-- Al conectarse un dispositivo, el QR se reemplaza por su ficha (la misma del panel) -->
+    <div id="qrPendientes"></div>
     <button type="button" id="cerrarQR">Cerrar</button>
   </div>
 </div>
@@ -445,13 +453,36 @@ function mostrarQR(i) {
         { type: 'button', textContent: o.url.replace('https://', ''), disabled: j === i, onclick: () => mostrarQR(j) }))]
     : []));
   $('ventanaQR').hidden = false;
+  ubicarPendientes();
 }
 const abrirQR = e => { e.preventDefault(); e.stopPropagation(); mostrarQR(0); }; // no pliega la sección
 $('abrirQR').onclick = abrirQR;
 $('abrirQR2').onclick = abrirQR;
-$('cerrarQR').onclick = () => { $('ventanaQR').hidden = true; };
-$('ventanaQR').onclick = e => { if (e.target === $('ventanaQR')) $('ventanaQR').hidden = true; };
-document.addEventListener('keydown', e => { if (e.key === 'Escape') $('ventanaQR').hidden = true; });
+const cerrarQR = () => { $('ventanaQR').hidden = true; ubicarPendientes(); };
+$('cerrarQR').onclick = cerrarQR;
+$('ventanaQR').onclick = e => { if (e.target === $('ventanaQR')) cerrarQR(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('ventanaQR').hidden) cerrarQR(); });
+
+// Con la ventana del QR abierta, los dispositivos que piden conectarse se muestran AHÍ, en lugar del QR
+// (si no, el QR tapaba la ficha donde se le pone el nombre). Al aprobarlo o rechazarlo, la ventana se cierra.
+const casaPendientes = document.createComment('lugar de los pendientes');
+$('pendientes').before(casaPendientes);
+let pendienteEnQR = false;
+function ubicarPendientes() {
+  const lista = $('pendientes'), hay = lista.children.length > 0, abierta = !$('ventanaQR').hidden;
+  if (abierta && pendienteEnQR && !hay) { // ya se aprobó (o rechazó): listo
+    pendienteEnQR = false; $('ventanaQR').hidden = true;
+  }
+  const enQR = !$('ventanaQR').hidden && hay;
+  $('qrParte').hidden = enQR;
+  const destino = enQR ? $('qrPendientes') : casaPendientes.parentNode;
+  if (lista.parentNode !== destino) {
+    if (enQR) $('qrPendientes').append(lista); else casaPendientes.after(lista);
+    const campo = lista.querySelector('input'); if (enQR && campo) campo.focus();
+  }
+  if (enQR) pendienteEnQR = true;
+  if ($('ventanaQR').hidden) pendienteEnQR = false;
+}
 
 $('cambiarCred').onclick = abrirCuentas;
 
@@ -589,21 +620,25 @@ function mostrarDispositivos(d) {
       oninput: () => nombresEscritos.set(p.clave, campo.value) });
     campo.dataset.clave = p.clave;
     const aceptar = rol => enviar({ tipo: 'dispositivo', accion: 'aceptar', rol, clave: p.clave, nombre: campo.value.trim() || p.equipo });
+    const ant = p.anterior; // ya había estado aprobado: se sugiere el mismo rol
+    const como = rol => (ant && ant.rol === rol ? '★ ' : '') + `Aceptar como ${rol}` + (ant && ant.rol === rol ? ' (como antes)' : '');
     return el('div', { className: 'pendiente' },
-      el('b', { textContent: 'Un dispositivo nuevo quiere conectarse' }),
+      el('b', { textContent: ant ? 'Un dispositivo conocido quiere volver a conectarse' : 'Un dispositivo nuevo quiere conectarse' }),
+      ant ? el('div', { className: 'yaEstuvo', textContent: `Ya estuvo conectado como ${ant.rol}${ant.nombre ? ` («${ant.nombre}»)` : ''}.` }) : '',
       el('div', { textContent: `${p.equipo} · IP ${p.ip}` }),
       el('div', { textContent: 'Código que muestra ese dispositivo:' }),
       el('div', { className: 'codigo', textContent: p.codigo }),
       el('label', {}, 'Nombre para reconocerlo', campo),
-      el('button', { type: 'button', className: 'aceptar', textContent: 'Aceptar como orador',
+      el('button', { type: 'button', className: 'aceptar' + (ant && ant.rol === 'orador' ? ' sugerido' : ''), textContent: como('orador'),
         title: 'Solo ve la pantalla del orador', onclick: () => aceptar('orador') }),
-      el('button', { type: 'button', className: 'asistente', textContent: 'Aceptar como asistente',
+      el('button', { type: 'button', className: 'asistente' + (ant && ant.rol === 'asistente' ? ' sugerido' : ''), textContent: como('asistente'),
         title: 'Maneja el cronómetro y los mensajes (sin acceso a Zoom)', onclick: () => aceptar('asistente') }),
       el('button', { type: 'button', className: 'rechazar', textContent: 'Rechazar',
         onclick: () => enviar({ tipo: 'dispositivo', accion: 'rechazar', clave: p.clave }) }),
     );
   }));
   if (activo) { const c = document.querySelector(`#pendientes input[data-clave="${activo}"]`); if (c) { c.focus(); c.setSelectionRange(c.value.length, c.value.length); } }
+  ubicarPendientes();
   // El título empieza siempre igual: así el ícono de la bandeja encuentra esta ventana
   document.title = pendientes.length ? `Zoom Orador · (${pendientes.length}) dispositivo esperando` : 'Zoom Orador';
 
