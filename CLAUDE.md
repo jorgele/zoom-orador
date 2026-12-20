@@ -55,7 +55,7 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
 - `npm start` (desarrollo) · `npm run build` → `dist/ZoomOrador` (node.exe oficial FIRMADO + `app.cjs`
   + `public/` + `Iniciar Zoom Orador.cmd`). NO usar un .exe SEA: Smart App Control lo bloquea.
 - Repo PÚBLICO `github.com/jorgele/zoom-orador` (commits con el correo noreply de GitHub, nunca
-  el Gmail). Publicar: subir `version` en package.json, commit, `git tag -a vX.Y.Z -m "notas"`,
+  el Gmail). Publicar: subir `version` en package.json, agregar su sección arriba en `CHANGELOG.md` (español, para el usuario), commit, `git tag -a vX.Y.Z -m "notas"`,
   push de main y la etiqueta → `.github/workflows/publicar.yml` sube `ZoomOrador.zip` (instalar) y
   `actualizacion.zip` (app.cjs + public + lanzador) a Releases.
 - `actualizar.js`: el programa empaquetado (versión inyectada por esbuild `__VERSION_APP__`; con

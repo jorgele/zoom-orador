@@ -1,5 +1,7 @@
 # Zoom → Pantalla del orador
 
+> Qué trajo cada versión: [registro de cambios](CHANGELOG.md).
+
 Muestra al orador, en un navegador de la red local:
 
 - **Participantes** (3/4 de la pantalla): arriba y resaltados, los que levantaron la mano

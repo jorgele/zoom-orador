@@ -1,0 +1,82 @@
+# Registro de cambios
+
+Lo que trajo cada versión de Zoom Orador, de la más nueva a la más vieja.
+
+Los números de versión tienen tres partes, por ejemplo **1.7.0**:
+- El **primero** sube con un cambio grande que no es compatible con lo anterior.
+- El **del medio** sube con funciones nuevas.
+- El **último** sube con arreglos y retoques chicos.
+
+Las descargas de cada versión están en [Releases](https://github.com/jorgele/zoom-orador/releases).
+
+## 1.7.0 — 20/12/2026
+- **Tiempo asignado** opcional en el modo Cronómetro (minutos y segundos): el reloj sigue subiendo y, al pasar
+  ese tiempo, se pone en rojo, dice "tiempo excedido" y destella. Se puede cambiar sin detener el cronómetro.
+- Los ajustes (letra, reloj, hora actual y cronómetro) quedan **guardados para cada cuenta de Zoom y para el
+  modo experimental**, y se mantienen al reiniciar o actualizar el programa.
+- Las **reuniones usadas** (número y código) quedan guardadas: se eligen de una lista y el código se completa solo.
+- La pantalla del orador no se agranda con el pellizco, y el cronómetro y los nombres nunca se salen de la pantalla.
+
+## 1.6.3 — 20/12/2026
+- El texto de estado del cronómetro ("detenido", "fin…") es más chico y acompaña el tamaño del reloj.
+
+## 1.6.2 — 20/12/2026
+- Cronómetro, estado y hora actual más juntos en la pantalla del orador.
+- El botón del panel dice "Desconectar de la reunión" en cualquier modo.
+
+## 1.6.1 — 20/12/2026
+- **Botón de ajustes (⚙)** en la pantalla del orador: se abre manteniéndolo apretado 2 segundos. Permite cambiar
+  el nombre del dispositivo, pantalla completa, tamaños, instalar el certificado y recargar.
+- El cronómetro muestra horas desde los 60 minutos (1:30:00).
+- Si la reunión está conectada pero no hay nadie, el orador lo ve así en vez de "Esperando la reunión".
+
+## 1.6.0 — 20/12/2026
+- **Hora actual** opcional debajo del cronómetro (se activa desde el panel o un asistente).
+- La pantalla del orador pasa a pantalla completa al tocarla.
+- Modo app de Zoom: no muestra micrófono a quien no conectó el audio, ni los títulos "Sala de espera" / "Unido",
+  ni a quienes esperan.
+- El recorrido de ayuda no vuelve a salir si se lo salta.
+- Al anclar el panel en la barra de tareas conserva el ícono de Zoom Orador.
+
+## 1.5.1 — 19/12/2026
+- Modo experimental: si se deja de poder leer la reunión, aviso en rojo en el panel, notificación de Windows y el
+  panel vuelve al frente.
+
+## 1.5.0 — 19/12/2026
+- **Modo experimental**: usar la app de Zoom de esta PC, sin credenciales de Zoom. Se entra a la reunión con la
+  aplicación de Zoom, se abre Participantes y Zoom Orador lee esa lista.
+
+## 1.4.1 — 19/12/2026
+- Tutorial de Zoom: qué hacer si Zoom dice "You don't have permission to create apps".
+
+## 1.4.0 — 19/12/2026
+- Botones (i) con explicaciones en cada sección del panel.
+- Recorrido guiado la primera vez (y con el botón "❓ Ayuda").
+
+## 1.3.2 — 19/12/2026
+- Tutorial para crear las credenciales de Zoom corregido según las pantallas actuales de Zoom.
+
+## 1.3.1 — 19/12/2026
+- Tutorial paso a paso para crear las credenciales de Zoom (botón "¿Cómo consigo estos datos?").
+
+## 1.3.0 — 19/12/2026
+- Los dispositivos tienen nombre: se lo pone el anfitrión al aprobarlo (o lo propone el dispositivo) y se puede
+  cambiar después.
+- El panel muestra los dispositivos por nombre; cada dispositivo muestra el suyo arriba.
+- Aviso si cambió la dirección IP de la PC.
+
+## 1.2.1 — 19/12/2026
+- Corrige el ícono junto al reloj, que no respondía al clic derecho.
+- Corrige el aviso "hay una versión nueva en la carpeta" que aparecía recién instalado.
+
+## 1.2.0 — 19/12/2026
+- Sin ventana negra: el programa funciona en segundo plano, con su ícono junto al reloj.
+- El panel se abre en una ventana propia, y siempre la misma.
+- Cada congregación recuerda el tamaño de la letra, el del cronómetro y el modo del cronómetro.
+- Ícono propio en la ventana y en los accesos directos.
+
+## 1.1.0 — 19/12/2026
+Primera versión publicada.
+- Varias cuentas de Zoom (una por congregación): se elige al conectar y cada una recuerda su reunión.
+- Actualizaciones automáticas desde GitHub con un clic desde el panel.
+- Accesos directos en el escritorio y en el menú Inicio.
