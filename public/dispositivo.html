@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Zoom → Orador</title>
 <style>
   :root { color-scheme: dark; --escala: 1; }
@@ -17,6 +17,8 @@
 
   /* ================= Vista ORADOR: limpia, solo lo esencial ================= */
   :root { --escalaCrono: 1; }
+  /* Tamaño fijo: sin zoom con pellizco ni con doble toque (solo desplazar) */
+  html, body { touch-action: pan-x pan-y; }
   body.orador { display: flex; flex-direction: column; overflow: hidden; }
   #vistaOrador { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
 
@@ -47,15 +49,20 @@
   @media (max-aspect-ratio: 1/1) {
     #oradorCuerpo { flex-direction: column; }
     #lateral { flex: 0 0 auto; flex-direction: row; border-left: none; border-top: 2px solid #222; }
-    #lateral > * { flex: 1; }
+    #lateral > * { flex: 1; min-width: 0; }
   }
   #lista { list-style: none; margin: 0; padding: .5rem; }
   #lista li { display: flex; align-items: center; padding: .45rem 1rem; border-bottom: 1px solid #222;
-              font-size: calc(1.6rem * var(--escala)); font-size: calc(clamp(1.3rem, 3.2vw, 2.2rem) * var(--escala)); }
+              font-size: calc(1.6rem * var(--escala)); font-size: calc(clamp(1.3rem, 3.2vw, 2.2rem) * var(--escala));
+              /* Tope: por grande que se pida, en una fila entran unos 18 caracteres (con mano: 2 líneas de ~12) */
+              font-size: min(calc(clamp(1.3rem, 3.2vw, 2.2rem) * var(--escala)), 6.3vw); }
+  @media (max-aspect-ratio: 1/1) { #lista li { font-size: min(calc(clamp(1.3rem, 3.2vw, 2.2rem) * var(--escala)), 8.4vw); } }
   #lista .nombre { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* Manos levantadas: destacadas y, si el nombre es largo, hasta 2 líneas */
   #lista li.destacado { background: #3a2f00; color: #ffd54a; font-weight: 700; border-left: 8px solid #ffd54a;
-                        font-size: calc(2.2rem * var(--escala)); font-size: calc(clamp(1.8rem, 4.5vw, 3.2rem) * var(--escala)); }
+                        font-size: calc(2.2rem * var(--escala)); font-size: calc(clamp(1.8rem, 4.5vw, 3.2rem) * var(--escala));
+                        font-size: min(calc(clamp(1.8rem, 4.5vw, 3.2rem) * var(--escala)), 6.8vw); }
+  @media (max-aspect-ratio: 1/1) { #lista li.destacado { font-size: min(calc(clamp(1.8rem, 4.5vw, 3.2rem) * var(--escala)), 9vw); } }
   #lista li.destacado .nombre { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2;
                                 -webkit-box-orient: vertical; line-height: 1.15; }
   #lista .orden { flex: 0 0 auto; min-width: 1.6em; opacity: .8; }
@@ -66,7 +73,7 @@
   #lista .mic.cerrado { color: #888; }
   #vacio { padding: 2rem; text-align: center; color: #777; font-size: 1.5rem; }
 
-  #crono { display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 1rem .5rem; }
+  #crono { min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 1rem .5rem; }
   #reloj { font-size: calc(3.5rem * var(--escalaCrono)); font-size: calc(clamp(2.6rem, 6vw, 9rem) * var(--escalaCrono));
            font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
   @media (max-aspect-ratio: 1/1) { #reloj { font-size: calc(clamp(2.6rem, 11vw, 9rem) * var(--escalaCrono)); } }
@@ -136,6 +143,9 @@
   .caja input[type=number], .caja input[type=time], .caja input[type=text] {
     font-size: 1.1rem; padding: .55rem; border-radius: 8px; border: 1px solid #444; background: #222; color: #eee; }
   .caja input[type=text] { width: 100%; }
+  #cfgAsc input { width: 5rem; margin-top: .3rem; }
+  #cfgAsc .opcional { color: #888; font-size: .85rem; }
+  #cfgAsc button { margin-left: .3rem; }
   #aReloj { margin: .6rem 0 .1rem; font-size: 4rem; font-size: clamp(3rem, 16vw, 5.5rem); font-weight: 800; line-height: 1;
             font-variant-numeric: tabular-nums; text-align: center; }
   #aReloj.pasado { color: #ff3b3b; }
@@ -280,6 +290,10 @@
     </div>
     <div class="campo" id="cfgReg" hidden><label>Minutos <input type="number" id="minutos" min="1" max="1440" step="1" value="10"></label></div>
     <div class="campo" id="cfgHora" hidden><label>Terminar a las <input type="time" id="horaFin"></label></div>
+    <div class="campo" id="cfgAsc">Tiempo asignado <span class="opcional">(opcional)</span><br>
+      <input type="number" id="objMin" min="0" max="1440" step="1" placeholder="min" aria-label="Minutos asignados"> :
+      <input type="number" id="objSeg" min="0" max="59" step="1" placeholder="seg" aria-label="Segundos asignados">
+      <button type="button" class="control secundario" id="objQuitar" title="Sin tiempo asignado">✕</button></div>
     <div id="aReloj">00:00</div>
     <div id="aRelojNota"></div>
     <div class="botones">
@@ -454,7 +468,11 @@ function leerCrono(c, recibido) {
   if (!c) return { texto: '00:00', pasado: false, excedido: 0 };
   const dt = performance.now() - recibido;
   const t = c.corriendo ? c.transcurrido + dt : c.transcurrido;
-  if (c.modo === 'asc') return { texto: mmss(t), pasado: false, excedido: 0 };
+  if (c.modo === 'asc') {
+    // Cuenta hacia adelante; con tiempo asignado, al pasarlo se ve como tiempo excedido (sin dejar de contar)
+    const pasado = c.objetivo > 0 && t >= c.objetivo;
+    return { texto: mmss(t), pasado, excedido: pasado ? t - c.objetivo : 0 };
+  }
   let restante;
   if (c.modo === 'hora' && !c.corriendo && c.transcurrido === 0) {
     if (c.falta == null) return { texto: '--:--', pasado: false, excedido: 0 };
@@ -466,7 +484,8 @@ function leerCrono(c, recibido) {
   return { texto: '+' + mmss(-restante), pasado: true, excedido: -restante };
 }
 const notaCrono = (c, l) => !c ? '' : (c.corriendo ? 'En marcha' : (c.transcurrido ? 'En pausa' : 'Detenido'))
-  + (c.modo === 'hora' && c.hora ? ` · termina a las ${c.hora}` : '') + (l.pasado ? ' · tiempo excedido' : '');
+  + (c.modo === 'hora' && c.hora ? ` · termina a las ${c.hora}` : '')
+  + (c.modo === 'asc' && c.objetivo > 0 ? ` · tiempo asignado ${mmss(c.objetivo)}` : '') + (l.pasado ? ' · tiempo excedido' : '');
 
 let crono = null, cronoRecibido = 0, ultimoTramo = -1;
 function destellar() {
@@ -479,10 +498,11 @@ setInterval(() => {
   const c = crono || {};
   if (rol === 'orador') {
     $('reloj').textContent = l.texto;
+    ajustarCrono();
     $('reloj').classList.toggle('largo', l.texto.length > 6); // con horas: un poco más chico para que entre
     $('crono').classList.toggle('pasado', l.pasado);
     $('crono').classList.toggle('pausa', !c.corriendo);
-    const fin = c.modo === 'hora' && c.hora ? `fin ${c.hora}` : '';
+    const fin = c.modo === 'hora' && c.hora ? `fin ${c.hora}` : c.modo === 'asc' && c.objetivo > 0 ? `asignado ${mmss(c.objetivo)}` : '';
     $('cronoEstado').textContent = l.pasado ? 'tiempo excedido' : !c.corriendo ? (c.transcurrido ? 'en pausa' : (fin || 'detenido')) : fin;
     if (!$('horaActual').hidden) {
       const d = new Date();
@@ -605,6 +625,24 @@ $('mensajeFlotante').addEventListener('click', () => retraer(false));
 
 // Tamaño de letra del orador: es un valor COMPARTIDO que guarda el servidor. Lo cambian el
 // orador, los asistentes y el puente, y todas las pantallas del orador lo reflejan juntas.
+// El cronómetro (con su estado y la hora) nunca se pasa del ancho disponible: si el tamaño elegido
+// no entra, este bloque se achica lo justo. Solo se mide cuando cambia algo que lo afecta.
+let claveAjuste = '';
+function ajustarCrono() {
+  const c = $('crono'), r = $('reloj');
+  const escala = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--escalaCrono')) || 1;
+  const clave = [r.textContent.length, escala, $('lateral').clientWidth, innerWidth, innerHeight, $('mensaje').hidden, $('horaActual').hidden].join('|');
+  if (clave === claveAjuste) return;
+  claveAjuste = clave;
+  c.style.removeProperty('--escalaCrono');
+  const hora = $('horaActual');
+  // Los números se centran con su ancho natural: se comparan con el ancho interior del bloque
+  const est = getComputedStyle(c);
+  const disponible = (c.clientWidth - parseFloat(est.paddingLeft) - parseFloat(est.paddingRight)) || 1;
+  const sobra = Math.max(r.scrollWidth, hora.hidden ? 0 : hora.scrollWidth) / disponible;
+  if (sobra > 1.01) c.style.setProperty('--escalaCrono', String(escala / sobra * 0.97));
+}
+addEventListener('resize', () => { claveAjuste = ''; });
 function aplicarEscala(valor, valorCrono) {
   document.documentElement.style.setProperty('--escala', valor);
   document.documentElement.style.setProperty('--escalaCrono', valorCrono);
@@ -727,11 +765,17 @@ const modoElegido = () => document.querySelector('input[name="modo"]:checked').v
 function mostrarCamposModo() {
   $('cfgReg').hidden = modoElegido() !== 'reg';
   $('cfgHora').hidden = modoElegido() !== 'hora';
+  $('cfgAsc').hidden = modoElegido() !== 'asc';
 }
 function sincronizarModo(c) {
   document.querySelector(`input[name="modo"][value="${c.modo}"]`).checked = true;
   if (c.modo === 'reg' && document.activeElement !== $('minutos')) $('minutos').value = Math.round(c.duracion / 60000);
   if (c.hora && document.activeElement !== $('horaFin')) $('horaFin').value = c.hora;
+  const obj = Math.round((c.objetivo || 0) / 1000);
+  if (document.activeElement !== $('objMin') && document.activeElement !== $('objSeg')) {
+    $('objMin').value = obj ? Math.floor(obj / 60) : '';
+    $('objSeg').value = obj ? String(obj % 60).padStart(2, '0') : '';
+  }
   mostrarCamposModo();
 }
 function configurarCrono() {
@@ -741,6 +785,14 @@ function configurarCrono() {
 Array.prototype.forEach.call(document.querySelectorAll('input[name="modo"]'), r => { r.onchange = configurarCrono; });
 $('minutos').onchange = configurarCrono;
 $('horaFin').onchange = configurarCrono;
+// Tiempo asignado del modo Cronómetro (opcional): se cambia sin detener el cronómetro; vacío = sin objetivo
+function enviarObjetivo() {
+  const seg = (parseInt($('objMin').value, 10) || 0) * 60 + (parseInt($('objSeg').value, 10) || 0);
+  enviar({ tipo: 'crono', accion: 'objetivo', segundos: seg });
+}
+$('objMin').onchange = enviarObjetivo;
+$('objSeg').onchange = enviarObjetivo;
+$('objQuitar').onclick = () => { $('objMin').value = ''; $('objSeg').value = ''; enviarObjetivo(); };
 $('cronoIniciar').onclick = () => {
   if (modoElegido() === 'hora' && !$('horaFin').value) return alert('Poné la hora de finalización antes de iniciar.');
   enviar({ tipo: 'crono', accion: 'iniciar' });

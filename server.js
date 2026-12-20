@@ -73,7 +73,8 @@ setInterval(() => {
 }, 15000);
 
 // Cuentas de Zoom (una por congregación), guardadas en privado/config.json:
-//   { cuentas: [{ id, nombre, sdkKey, sdkSecret, reunion, clave, nombreReunion }], ultima: id }
+//   { cuentas: [{ id, nombre, sdkKey, sdkSecret, reunion, clave, nombreReunion, reuniones: [{ reunion, clave }] }],
+//     ultima: id, ajustes: { escala, escalaCrono, horaActual, modo, minutos, hora, objetivo }, recorridoVisto }
 // reunion/clave/nombreReunion = los datos de la última reunión de esa cuenta (para no reescribirlos).
 // Las versiones anteriores guardaban una sola cuenta ({ sdkKey, sdkSecret }): se convierte sola.
 const MAX_CUENTAS = 30;
@@ -96,6 +97,8 @@ const buscarCuenta = (c, id) => c.cuentas.find(x => x.id === id);
 const cuentaPublica = x => ({
   id: x.id, nombre: x.nombre, clientId: '…' + String(x.sdkKey).slice(-4),
   reunion: x.reunion || '', clave: x.clave || '', nombreReunion: x.nombreReunion || '',
+  reuniones: (Array.isArray(x.reuniones) && x.reuniones.length ? x.reuniones : x.reunion ? [{ reunion: x.reunion, clave: x.clave }] : [])
+    .map(r => ({ reunion: String(r.reunion || ''), clave: String(r.clave || '') })),
 });
 
 // Solo direcciones PRIVADAS de red local (192.168.x.x, 10.x.x.x, 172.16-31.x.x): nunca la IP
@@ -359,7 +362,8 @@ let lista = { conectado: false, participantes: [] };
 //  - 'reg'  : cuenta regresiva desde `duracion`.
 //  - 'hora' : cuenta regresiva hasta una hora del día (`hora` = "HH:MM").
 // En los modos regresivos, al pasar de 0 sigue contando el tiempo excedido.
-const crono = { modo: 'asc', duracion: 10 * 60000, hora: '', corriendo: false, desde: 0, acumulado: 0 }; // ms
+// objetivo: tiempo asignado opcional del modo Cronómetro (0 = sin objetivo); al pasarlo se ve como tiempo excedido
+const crono = { modo: 'asc', duracion: 10 * 60000, hora: '', objetivo: 0, corriendo: false, desde: 0, acumulado: 0 }; // ms
 let mensaje = null; // { id, texto }
 const MAX_MENSAJE = 128;
 let ultimaAlerta = 0;
@@ -380,21 +384,26 @@ function limpiarParticipantes(lista) {
   }));
 }
 // ---- Ajustes de la pantalla del orador, guardados en cada cuenta de Zoom ----
-// Tamaños y cronómetro (modo, minutos, hora de fin) quedan en la cuenta en uso (o la última usada);
-// al conectar con una cuenta se vuelven a poner como estaban la última vez.
+// Tamaños, hora actual y cronómetro (modo, minutos, hora de fin, tiempo asignado) se guardan en
+// privado/config.json para cada "perfil": cada cuenta de Zoom (cuenta.ajustes) y el modo experimental
+// de la app de Zoom, que cuenta como una más (config.ajustesApp). Sobreviven a reinicios y actualizaciones.
+// Al arrancar se aplican los del último perfil usado (config.ultimoPerfil: id de cuenta o 'app').
+let perfilAjustes = '';
 let esperaAjustes = null;
 function guardarAjustes(ahora = false) {
   const guardar = () => {
     esperaAjustes = null;
     const config = leerConfig();
-    const cuenta = buscarCuenta(config, (zoomDeseado && zoomDeseado.cuenta) || config.ultima);
-    if (!cuenta) return;
-    const antes = cuenta.ajustes || {};
-    cuenta.ajustes = {
-      escala, escalaCrono, horaActual, modo: crono.modo, hora: crono.hora,
+    const cuenta = perfilAjustes === 'app' ? null : buscarCuenta(config, perfilAjustes);
+    if (perfilAjustes !== 'app' && !cuenta) return;
+    const antes = (cuenta ? cuenta.ajustes : config.ajustesApp) || {};
+    const ajustes = {
+      escala, escalaCrono, horaActual, modo: crono.modo, hora: crono.hora, objetivo: Math.round(crono.objetivo / 1000),
       // en modo "hora de fin" la duración se calcula sola: se guardan los minutos de la regresiva
       minutos: crono.modo === 'reg' ? Math.round(crono.duracion / 60000) : (antes.minutos || 10),
     };
+    if (cuenta) cuenta.ajustes = ajustes; else config.ajustesApp = ajustes;
+    config.ultimoPerfil = perfilAjustes;
     guardarConfig(config);
   };
   if (ahora) { if (esperaAjustes) { clearTimeout(esperaAjustes); guardar(); } return; }
@@ -412,13 +421,33 @@ function aplicarAjustes(a) {
     if (['asc', 'reg', 'hora'].includes(a.modo)) crono.modo = a.modo;
     if (Number(a.minutos) > 0 && Number(a.minutos) <= 24 * 60) crono.duracion = Math.round(Number(a.minutos) * 60000);
     crono.hora = /^([01]\d|2[0-3]):[0-5]\d$/.test(a.hora || '') ? a.hora : '';
+    crono.objetivo = segundosObjetivo(a.objetivo) * 1000;
   }
 }
 let escala = 1;      // tamaño de letra de la lista en las pantallas del orador (compartido: 0.5 a 3)
 let escalaCrono = 1; // tamaño del cronómetro en las pantallas del orador (compartido: 0.5 a 3)
 let horaActual = false; // mostrar la hora actual debajo del cronómetro del orador (compartido)
 
+// Tiempo asignado en segundos (0 a 24 h); cualquier otra cosa = sin objetivo
+const segundosObjetivo = v => { const n = Math.round(Number(v)); return n > 0 && n <= 24 * 3600 ? n : 0; };
 const transcurrido = () => crono.acumulado + (crono.corriendo ? Date.now() - crono.desde : 0);
+// Pasar a otro perfil: lo pendiente queda guardado en el anterior y se ponen los ajustes del nuevo
+// (si el nuevo todavía no tiene, sigue con los actuales y desde ahí se guardan en él)
+function cambiarPerfil(perfil) {
+  if (perfil === perfilAjustes) return;
+  guardarAjustes(true);
+  perfilAjustes = perfil;
+  const config = leerConfig();
+  const cuenta = perfil === 'app' ? null : buscarCuenta(config, perfil);
+  aplicarAjustes(cuenta ? cuenta.ajustes : perfil === 'app' ? config.ajustesApp : null);
+  if (config.ultimoPerfil !== perfil) { config.ultimoPerfil = perfil; guardarConfig(config); }
+}
+{
+  const config = leerConfig();
+  const ultimo = config.ultimoPerfil === 'app' || buscarCuenta(config, config.ultimoPerfil || '') ? config.ultimoPerfil
+    : (buscarCuenta(config, config.ultima || '') ? config.ultima : '');
+  if (ultimo) cambiarPerfil(ultimo);
+}
 
 // Se envía el tiempo transcurrido (no la hora), así no importa si el reloj
 // del dispositivo del orador está desfasado: cada pantalla cuenta desde ahí.
@@ -470,7 +499,7 @@ const estado = () => ({
   asistentes: contar('asistente'),
   crono: {
     modo: crono.modo, hora: crono.hora, corriendo: crono.corriendo,
-    transcurrido: transcurrido(), duracion: crono.duracion,
+    transcurrido: transcurrido(), duracion: crono.duracion, objetivo: crono.objetivo,
     // Modo hora antes de iniciar: cuánto falta para esa hora (para mostrarlo en vivo)
     falta: crono.modo === 'hora' && crono.hora ? proximaHora(crono.hora) - Date.now() : null,
   },
@@ -584,6 +613,8 @@ function procesarOrden(m) {
       }
       if (m.accion === 'parar' && crono.corriendo) { crono.acumulado = transcurrido(); crono.corriendo = false; }
       if (m.accion === 'reiniciar') { crono.acumulado = 0; crono.corriendo = false; }
+      // El tiempo asignado se puede cambiar en cualquier momento, sin detener el cronómetro
+      if (m.accion === 'objetivo') { crono.objetivo = segundosObjetivo(m.segundos) * 1000; guardarAjustes(); }
       break;
     case 'mensaje': {
       const texto = String(m.texto || '').trim().slice(0, MAX_MENSAJE);
@@ -625,13 +656,15 @@ function procesarOrden(m) {
         const config = leerConfig();
         const cuenta = buscarCuenta(config, String(m.cuenta || ''));
         if (!cuenta) { zoom = { estado: 'error', detalle: 'Elegí la cuenta de Zoom (congregación)', reunion: '', cuenta: '' }; break; }
-        guardarAjustes(true); // lo pendiente queda en la cuenta anterior
-        aplicarAjustes(cuenta.ajustes);
         zoomDeseado = { reunion, clave: String(m.clave || '').slice(0, 64), nombre: textoLimpio(m.nombre, 60) || 'Panel orador', cuenta: cuenta.id };
         // Recordar la cuenta elegida y los datos de su reunión para la próxima vez
         Object.assign(cuenta, { reunion, clave: zoomDeseado.clave, nombreReunion: zoomDeseado.nombre });
+        // Reuniones usadas con esta cuenta (número + código), la más reciente primero: suelen repetirse
+        cuenta.reuniones = [{ reunion, clave: zoomDeseado.clave },
+          ...(Array.isArray(cuenta.reuniones) ? cuenta.reuniones : []).filter(x => x && x.reunion !== reunion)].slice(0, 12);
         config.ultima = cuenta.id;
         guardarConfig(config);
+        cambiarPerfil(cuenta.id); // después de guardar: lee y escribe config.json por su cuenta
         zoom = { estado: 'conectando', detalle: '', reunion, cuenta: cuenta.nombre };
         registro(`Conectar a la reunión ${reunion} (cuenta ${cuenta.nombre})`);
         enviarAlMotor({ tipo: 'zoom', accion: 'conectar', ...zoomDeseado });
@@ -701,6 +734,7 @@ function usarAppZoom() {
   if (lectorApp) return;
   if (zoomDeseado || ['conectado', 'conectando'].includes(zoom.estado)) enviarAlMotor({ tipo: 'zoom', accion: 'salir' });
   zoomDeseado = null;
+  cambiarPerfil('app');
   registro('Usar la app de Zoom de esta PC (modo experimental)');
   zoom = { estado: 'esperando', detalle: 'Buscando la reunión en la app de Zoom…', reunion: '', cuenta: 'App de Zoom', modo: 'app' };
   lista = { conectado: false, participantes: [] };

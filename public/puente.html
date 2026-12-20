@@ -45,7 +45,10 @@
   .modos { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
   .modos label { display: inline-flex; align-items: center; gap: .3rem; font-size: .95rem; color: inherit; }
   .modos input { width: auto; }
-  #cfgReg, #cfgHora { margin-top: .6rem; }
+  #cfgReg, #cfgHora, #cfgAsc { margin-top: .6rem; }
+  #cfgAsc input { width: 4.6rem; display: inline-block; margin-left: .3rem; }
+  #cfgAsc .opcional { color: var(--texto2); font-size: .85rem; }
+  #cfgAsc button { padding: .25rem .55rem; margin-left: .3rem; }
   #cfgReg input, #cfgHora input { width: 8rem; display: inline-block; margin-left: .4rem; }
   .reloj { font-size: 3rem; font-weight: 800; font-variant-numeric: tabular-nums; margin: .6rem 0 0; line-height: 1; }
   .reloj.pasado { color: #c62828; }
@@ -209,7 +212,7 @@
 <!-- Conectar a la reunión (se oculta mientras hay una reunión en curso) -->
 <form id="formReunion" class="tarjeta" hidden>
   <label>Congregación<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="La cuenta de Zoom que abre la reunión. Al elegirla se completan solos el número y el código de su última reunión."></button> <select id="cuenta" required></select></label>
-  <label>Número de reunión <input id="reunion" required placeholder="123 4567 8901"></label>
+  <label>Número de reunión<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Las reuniones que ya usaste con esta congregación quedan guardadas con su código: tocá el campo (o la flechita) para elegir una y el código se completa solo."></button> <input id="reunion" required placeholder="123 4567 8901" list="reunionesGuardadas" autocomplete="off"><datalist id="reunionesGuardadas"></datalist></label>
   <label>Código de acceso <input id="clave" placeholder="(si tiene)"></label>
   <label>Nombre en la reunión<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Así aparece Zoom Orador en la lista de participantes. Si la reunión tiene sala de espera, el anfitrión tiene que admitirlo con este nombre. No usa cámara ni micrófono."></button> <input id="nombre" value="Panel orador" required></label>
   <button type="submit" class="boton-principal">Conectar</button>
@@ -221,7 +224,7 @@
 <div id="controles" hidden>
   <div class="principal">
     <div class="tarjeta">
-      <h2>Cronómetro<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Lo ven el orador y los asistentes. Cronómetro: cuenta hacia adelante. Regresiva: cuenta los minutos que elijas. Hora de fin: cuenta hasta una hora del reloj. Si se pasa del tiempo, el orador lo ve en rojo con el exceso (+mm:ss)."></button></h2>
+      <h2>Cronómetro<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Lo ven el orador y los asistentes. Cronómetro: cuenta hacia adelante; si le ponés un tiempo asignado, al pasarlo se pone en rojo y destella. Regresiva: cuenta los minutos que elijas. Hora de fin: cuenta hasta una hora del reloj. Si se pasa del tiempo, el orador lo ve en rojo con el exceso (+mm:ss)."></button></h2>
       <div class="modos">
         <label><input type="radio" name="modo" value="asc" checked> Cronómetro</label>
         <label><input type="radio" name="modo" value="reg"> Regresiva</label>
@@ -229,6 +232,10 @@
       </div>
       <div id="cfgReg" hidden>Minutos <input type="number" id="minutos" min="1" max="1440" step="1" value="10"></div>
       <div id="cfgHora" hidden>Terminar a las <input type="time" id="horaFin"></div>
+      <div id="cfgAsc">Tiempo asignado <span class="opcional">(opcional)</span>
+        <input type="number" id="objMin" min="0" max="1440" step="1" placeholder="min" aria-label="Minutos asignados"> :
+        <input type="number" id="objSeg" min="0" max="59" step="1" placeholder="seg" aria-label="Segundos asignados">
+        <button type="button" id="objQuitar" title="Sin tiempo asignado">✕</button></div>
       <div class="reloj" id="reloj">00:00</div>
       <div class="ayuda" id="relojNota"></div>
       <div class="fila llena">
@@ -253,7 +260,7 @@
   </div>
 
   <details class="seccion">
-    <summary>Ajustes de la pantalla del orador<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Tamaño de la letra de la lista y del cronómetro en las pantallas del orador, y si se ve la hora actual debajo del cronómetro. Se guardan para la cuenta de Zoom en uso. El orador también puede cambiar la letra desde su pantalla."></button></summary>
+    <summary>Ajustes de la pantalla del orador<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Tamaño de la letra de la lista y del cronómetro en las pantallas del orador, y si se ve la hora actual debajo del cronómetro. Se guardan para la cuenta de Zoom en uso (el modo experimental tiene los suyos) y se mantienen aunque se reinicie o actualice el programa. El orador también puede cambiar la letra desde su pantalla."></button></summary>
     <div class="ajuste"><span>Letra de la lista y del mensaje</span>
       <span class="grupo"><button type="button" id="escMenos">A−</button><button type="button" id="escNormal" title="Volver a 100%"><span id="escValor">100%</span></button><button type="button" id="escMas">A+</button></span></div>
     <div class="ajuste"><span>Tamaño del cronómetro</span>
@@ -350,7 +357,16 @@ function llenarReunion() {
   $('reunion').value = c.reunion || viejo('reunion');
   $('clave').value = c.reunion ? c.clave : viejo('clave');
   $('nombre').value = c.nombreReunion || viejo('nombre') || 'Panel orador';
+  // Reuniones guardadas de esta cuenta: se eligen de la lista y el código se completa solo
+  $('reunionesGuardadas').replaceChildren(...(c.reuniones || []).map(x =>
+    el('option', { value: x.reunion, label: x.clave ? 'código ' + x.clave : 'sin código' })));
 }
+$('reunion').addEventListener('input', () => {
+  const c = cuentas.find(x => x.id === $('cuenta').value);
+  const n = $('reunion').value.replace(/\D/g, '');
+  const g = c && (c.reuniones || []).find(x => x.reunion === n);
+  if (g) $('clave').value = g.clave;
+});
 $('cuenta').onchange = llenarReunion;
 
 let editando = null; // id de la cuenta que se está modificando (null = agregar una nueva)
@@ -521,7 +537,11 @@ function leerCrono(c, recibido) {
   if (!c) return { texto: '00:00', pasado: false, excedido: 0 };
   const dt = performance.now() - recibido;
   const t = c.corriendo ? c.transcurrido + dt : c.transcurrido;
-  if (c.modo === 'asc') return { texto: mmss(t), pasado: false, excedido: 0 };
+  if (c.modo === 'asc') {
+    // Cuenta hacia adelante; con tiempo asignado, al pasarlo se ve como tiempo excedido (sin dejar de contar)
+    const pasado = c.objetivo > 0 && t >= c.objetivo;
+    return { texto: mmss(t), pasado, excedido: pasado ? t - c.objetivo : 0 };
+  }
   let restante;
   if (c.modo === 'hora' && !c.corriendo && c.transcurrido === 0) {
     if (c.falta == null) return { texto: '--:--', pasado: false, excedido: 0 };
@@ -637,6 +657,7 @@ setInterval(() => {
   const c = cronoActual;
   $('relojNota').textContent = !c ? '' : (c.corriendo ? 'En marcha' : (c.transcurrido ? 'En pausa' : 'Detenido'))
     + (c.modo === 'hora' && c.hora ? ` · termina a las ${c.hora}` : '')
+    + (c.modo === 'asc' && c.objetivo > 0 ? ` · tiempo asignado ${mmss(c.objetivo)}` : '')
     + (l.pasado ? ' · tiempo excedido' : '');
 }, 250);
 
@@ -645,6 +666,7 @@ const modoElegido = () => document.querySelector('input[name="modo"]:checked').v
 function mostrarCamposModo() {
   $('cfgReg').hidden = modoElegido() !== 'reg';
   $('cfgHora').hidden = modoElegido() !== 'hora';
+  $('cfgAsc').hidden = modoElegido() !== 'asc';
 }
 function configurarCrono() {
   mostrarCamposModo();
@@ -653,12 +675,25 @@ function configurarCrono() {
 for (const r of document.querySelectorAll('input[name="modo"]')) r.onchange = configurarCrono;
 $('minutos').onchange = configurarCrono;
 $('horaFin').onchange = configurarCrono;
+// Tiempo asignado del modo Cronómetro (opcional): se cambia sin detener el cronómetro; vacío = sin objetivo
+function enviarObjetivo() {
+  const seg = (parseInt($('objMin').value, 10) || 0) * 60 + (parseInt($('objSeg').value, 10) || 0);
+  enviar({ tipo: 'crono', accion: 'objetivo', segundos: seg });
+}
+$('objMin').onchange = enviarObjetivo;
+$('objSeg').onchange = enviarObjetivo;
+$('objQuitar').onclick = () => { $('objMin').value = ''; $('objSeg').value = ''; enviarObjetivo(); };
 
 // Reflejar lo que tiene el servidor (por ejemplo, al recargar la página), sin pisar lo que se está escribiendo
 function sincronizarModo(c) {
   document.querySelector(`input[name="modo"][value="${c.modo}"]`).checked = true;
   if (c.modo === 'reg' && document.activeElement !== $('minutos')) $('minutos').value = Math.round(c.duracion / 60000);
   if (c.hora && document.activeElement !== $('horaFin')) $('horaFin').value = c.hora;
+  const obj = Math.round((c.objetivo || 0) / 1000);
+  if (document.activeElement !== $('objMin') && document.activeElement !== $('objSeg')) {
+    $('objMin').value = obj ? Math.floor(obj / 60) : '';
+    $('objSeg').value = obj ? String(obj % 60).padStart(2, '0') : '';
+  }
   mostrarCamposModo();
 }
 
@@ -729,7 +764,11 @@ $('formReunion').onsubmit = e => {
   if (!ws || ws.readyState !== 1) return estado('Sin conexión con el programa. Abrí Zoom Orador de nuevo.');
   // Los datos de la reunión quedan guardados en la cuenta elegida (los guarda el programa)
   const c = cuentas.find(x => x.id === $('cuenta').value);
-  if (c) Object.assign(c, { reunion: $('reunion').value.replace(/\D/g, ''), clave: $('clave').value.trim(), nombreReunion: $('nombre').value.trim() });
+  if (c) {
+    const reunion = $('reunion').value.replace(/\D/g, ''), clave = $('clave').value.trim();
+    Object.assign(c, { reunion, clave, nombreReunion: $('nombre').value.trim() });
+    c.reuniones = [{ reunion, clave }, ...(c.reuniones || []).filter(x => x.reunion !== reunion)].slice(0, 12);
+  }
   enviar({ tipo: 'zoom', accion: 'conectar', cuenta: $('cuenta').value, reunion: $('reunion').value.replace(/\D/g, ''),
     clave: $('clave').value.trim(), nombre: $('nombre').value.trim() || 'Panel orador' });
   estado('Conectando a la reunión…');
