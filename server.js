@@ -18,6 +18,7 @@ import { crearAutoridad, crearCertServidor } from './certificados.js';
 import { buscarVersion, instalar, reiniciar, crearAccesos, esMasNueva } from './actualizar.js';
 import { crearIcono, iniciarBandeja, abrirVentana } from './bandeja.js';
 import { iniciarLector } from './lector-zoom.js';
+import { leerJSON, guardarJSON } from './archivos.js';
 
 // Versión del programa: la pone build.mjs (desde package.json) al empaquetar.
 // Con "npm start" no hay versión: no se buscan actualizaciones ni se crean accesos directos.
@@ -43,6 +44,27 @@ for (const f of ['config.json', 'certificado.json', 'dispositivos.json', 'regist
   const viejo = path.join(CARPETA, f), nuevo = path.join(PRIVADO, f);
   try { if (fs.existsSync(viejo) && !fs.existsSync(nuevo)) fs.renameSync(viejo, nuevo); } catch { /* se deja como está */ }
 }
+// Registro en la ventana del programa y en registro.txt: quién se conecta y qué hace (ayuda a
+// diagnosticar). Al arrancar, el de la vez anterior queda en registro-anterior.txt; si el programa se
+// reabrió solo por un error, se sigue escribiendo en el mismo, así el error no se pierde.
+const ARCHIVO_REGISTRO = path.join(PRIVADO, 'registro.txt');
+let lineasArranque = []; // lo anotado antes de estar funcionando: pasa al registro nuevo
+const registro = texto => {
+  const linea = `  [${new Date().toLocaleTimeString('es')}] ${texto}`;
+  console.log(linea);
+  if (lineasArranque) lineasArranque.push(linea);
+  try { fs.appendFileSync(ARCHIVO_REGISTRO, linea + '\n'); } catch { /* ignorar */ }
+};
+function empezarRegistro() {
+  const lineas = lineasArranque; lineasArranque = null;
+  if (CAIDAS.length) return;
+  try { fs.renameSync(ARCHIVO_REGISTRO, path.join(PRIVADO, 'registro-anterior.txt')); } catch { /* no había, o está en uso */ }
+  try { fs.writeFileSync(ARCHIVO_REGISTRO, lineas.map(l => l + '\n').join('')); } catch { /* sin archivo, solo pantalla */ }
+}
+// Momentos en que el programa se cerró por un error y se reabrió solo (los pasa la copia que se cerró; ver reabrir)
+const CAIDAS = String(process.env.ZO_CAIDAS || '').split(',').map(Number).filter(Boolean);
+delete process.env.ZO_CAIDAS;
+
 const ARCHIVO_CONFIG = path.join(PRIVADO, 'config.json');
 const ARCHIVO_CERT = path.join(PRIVADO, 'certificado.json');
 const PORT = Number(process.env.PORT) || 3000;               // puente (local)
@@ -81,8 +103,7 @@ const MAX_CUENTAS = 30;
 const textoLimpio = (t, max) => String(t || '').replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, '').trim().slice(0, max);
 const credencialesOk = c => Boolean(c && c.sdkKey && c.sdkSecret);
 function leerConfig() {
-  let c = {};
-  try { c = JSON.parse(fs.readFileSync(ARCHIVO_CONFIG, 'utf8')); } catch { /* sin configurar */ }
+  let c = leerJSON(ARCHIVO_CONFIG, registro) || {}; // {}: sin configurar
   if (!Array.isArray(c.cuentas)) {
     const vieja = credencialesOk(c) ? [{ id: crypto.randomBytes(6).toString('hex'), nombre: 'Cuenta principal', sdkKey: c.sdkKey, sdkSecret: c.sdkSecret }] : [];
     c = { cuentas: vieja, ultima: vieja[0] ? vieja[0].id : '' };
@@ -91,7 +112,8 @@ function leerConfig() {
   c.cuentas = c.cuentas.filter(credencialesOk);
   return c;
 }
-const guardarConfig = c => fs.writeFileSync(ARCHIVO_CONFIG, JSON.stringify(c, null, 2));
+const guardarConfig = c => guardarJSON(ARCHIVO_CONFIG, c, registro); // true si quedó guardado
+const NO_GUARDADO = 'No se pudo guardar: otro programa está usando el archivo. Probá de nuevo en un momento.';
 const buscarCuenta = (c, id) => c.cuentas.find(x => x.id === id);
 // Lo que ve el puente de cada cuenta: nunca el Client Secret
 const cuentaPublica = x => ({
@@ -123,8 +145,7 @@ const VERSION_CERT = 3; // subir si cambia la forma de generar los certificados 
 
 async function obtenerCertificado() {
   const ips = ipsLocales();
-  let datos = {};
-  try { datos = JSON.parse(fs.readFileSync(ARCHIVO_CERT, 'utf8')); } catch { /* se crea */ }
+  let datos = leerJSON(ARCHIVO_CERT, registro) || {}; // {}: se crea
 
   let cambio = false;
   if (datos.version !== VERSION_CERT || !vigente(datos.ca, 30)) {
@@ -136,7 +157,7 @@ async function obtenerCertificado() {
     datos.servidor = await crearCertServidor(datos.ca, ips);
     cambio = true;
   }
-  if (cambio) fs.writeFileSync(ARCHIVO_CERT, JSON.stringify(datos, null, 2));
+  if (cambio) guardarJSON(ARCHIVO_CERT, datos, registro);
 
   return {
     key: datos.servidor.key,
@@ -199,11 +220,25 @@ function responder(res, codigo, tipo, cuerpo) {
 const json = (res, obj, codigo = 200) => responder(res, codigo, 'application/json', JSON.stringify(obj));
 const prohibido = (res, texto) => responder(res, 403, 'text/plain; charset=utf-8', texto);
 
+// Lo que llega de afuera puede ser cualquier cosa: si no es un objeto JSON, null (nunca un error)
+function leerObjeto(texto) {
+  try { const o = JSON.parse(texto); return o && typeof o === 'object' ? o : null; } catch { return null; }
+}
+// Dirección pedida; null si no se entiende (por ejemplo "//")
+function leerRuta(req) { try { return new URL(req.url, 'http://x'); } catch { return null; } }
+// Un error al atender un pedido corta ese pedido, no el programa
+const atender = funcion => async (req, res) => {
+  try { await funcion(req, res); } catch (e) {
+    registro(`Error al atender ${req.method} ${String(req.url).slice(0, 100)}: ${e && e.stack || e}`);
+    if (res.headersSent) res.destroy(); else responder(res, 500, 'text/plain; charset=utf-8', 'Error interno');
+  }
+};
+
 function leerCuerpo(req) {
   return new Promise(ok => {
     let d = '';
     req.on('data', c => { d += c; if (d.length > 10000) req.destroy(); });
-    req.on('end', () => { try { ok(JSON.parse(d)); } catch { ok({}); } });
+    req.on('end', () => { ok(leerObjeto(d) || {}); });
   });
 }
 
@@ -223,7 +258,8 @@ function atenderRed(req, res) {
     registro(`Página rechazada (host ${req.headers.host}) desde ${req.socket.remoteAddress}`);
     return prohibido(res, 'Dirección no permitida');
   }
-  const url = new URL(req.url, 'https://x');
+  const url = leerRuta(req);
+  if (!url) return responder(res, 400, 'text/plain; charset=utf-8', 'Dirección no válida');
   if (url.pathname === '/' || url.pathname === '/asistente') {
     registro(`Página ${url.pathname} pedida desde ${String(req.socket.remoteAddress).replace('::ffff:', '')}`);
   }
@@ -264,7 +300,8 @@ function atenderRed(req, res) {
 // ---- Servidor HTTP (solo esta PC): puente y pantalla del orador de prueba ----
 async function atenderLocal(req, res) {
   if (!hostValido(req.headers.host, PORT)) return prohibido(res, 'Dirección no permitida');
-  const url = new URL(req.url, 'http://x');
+  const url = leerRuta(req);
+  if (!url) return responder(res, 400, 'text/plain; charset=utf-8', 'Dirección no válida');
   if (url.pathname === '/') return responder(res, 200, 'text/html; charset=utf-8', recurso('dispositivo.html'));
   if (url.pathname === '/asistente') return responder(res, 200, 'text/html; charset=utf-8', recurso('dispositivo.html'));
 
@@ -317,7 +354,7 @@ async function atenderLocal(req, res) {
       if (zoomDeseado && zoomDeseado.cuenta === id) return json(res, { error: 'Esa cuenta se está usando en la reunión actual' }, 400);
       config.cuentas = config.cuentas.filter(x => x.id !== id);
       if (config.ultima === id) config.ultima = config.cuentas[0] ? config.cuentas[0].id : '';
-      guardarConfig(config);
+      if (!guardarConfig(config)) return json(res, { error: NO_GUARDADO }, 500);
       registro('Cuenta de Zoom borrada');
       return json(res, { ok: true });
     }
@@ -338,7 +375,7 @@ async function atenderLocal(req, res) {
       config.cuentas.push(nueva);
       if (!config.ultima) config.ultima = nueva.id;
     }
-    guardarConfig(config);
+    if (!guardarConfig(config)) return json(res, { error: NO_GUARDADO }, 500);
     registro(`Cuenta de Zoom ${existente ? 'modificada' : 'agregada'}: ${nombre}`);
     return json(res, { ok: true });
   }
@@ -471,24 +508,25 @@ function proximaHora(hhmm) {
 const ROLES = ['orador', 'asistente'];
 const ARCHIVO_DISP = path.join(PRIVADO, 'dispositivos.json');
 let aprobados = (() => {
-  let lista = [];
-  try { lista = JSON.parse(fs.readFileSync(ARCHIVO_DISP, 'utf8')); } catch { /* vacío */ }
+  const leida = leerJSON(ARCHIVO_DISP, registro);
+  const lista = Array.isArray(leida) ? leida : [];
   const porHuella = new Map(); // un rol por dispositivo (si había repetidos, queda el último)
   // Versiones anteriores a la 1.3.0 guardaban en "nombre" el tipo de aparato (ej. "Android · Chrome")
   for (const a of lista) porHuella.set(a.huella, { rol: 'orador', equipo: a.equipo || a.nombre, ...a });
   return [...porHuella.values()];
 })();
-const guardarAprobados = () => fs.writeFileSync(ARCHIVO_DISP, JSON.stringify(aprobados, null, 2));
+const guardarAprobados = () => guardarJSON(ARCHIVO_DISP, aprobados, registro);
 // Dispositivos que estuvieron aprobados y se quitaron: si vuelven a pedir acceso (el mismo navegador),
 // su ficha viene con el nombre y el rol que tenían. Solo la huella, nunca el identificador.
 const ARCHIVO_ANTERIORES = path.join(PRIVADO, 'dispositivos-anteriores.json');
 let anteriores = (() => {
-  try { const l = JSON.parse(fs.readFileSync(ARCHIVO_ANTERIORES, 'utf8')); return Array.isArray(l) ? l : []; } catch { return []; }
+  const l = leerJSON(ARCHIVO_ANTERIORES, registro);
+  return Array.isArray(l) ? l : [];
 })();
 function recordarAnterior(a) {
   anteriores = [{ huella: a.huella, nombre: a.nombre, rol: a.rol, equipo: a.equipo, hasta: new Date().toISOString() },
     ...anteriores.filter(x => x.huella !== a.huella)].slice(0, 50);
-  fs.writeFileSync(ARCHIVO_ANTERIORES, JSON.stringify(anteriores, null, 2));
+  guardarJSON(ARCHIVO_ANTERIORES, anteriores, registro);
 }
 const huellaDe = id => crypto.createHash('sha256').update(id).digest('hex');
 // Código de 4 cifras que se ve en ambas pantallas, para saber qué dispositivo se aprueba
@@ -713,8 +751,8 @@ function conectarPuente(ws) {
   puentes.add(ws);
   avisarPuente();
   ws.on('message', msg => {
-    let m;
-    try { m = JSON.parse(msg); } catch { return; }
+    const m = leerObjeto(msg);
+    if (!m) return;
     if (m.tipo === 'lista') return; // la lista de Zoom solo la manda el motor
     // Actualizar el programa: solo desde el puente (nunca un asistente)
     if (m.tipo === 'actualizacion') return m.accion === 'instalar' ? actualizarPrograma() : buscarActualizacion();
@@ -798,8 +836,8 @@ function conectarMotor(ws) {
   // Si había una reunión pedida (por ejemplo, el motor se reinició), volver a entrar
   if (zoomDeseado) enviarAlMotor({ tipo: 'zoom', accion: 'conectar', ...zoomDeseado });
   ws.on('message', msg => {
-    let m;
-    try { m = JSON.parse(msg); } catch { return; }
+    const m = leerObjeto(msg);
+    if (!m) return;
     if (lectorApp) return; // modo "app de Zoom": el motor no manda
     if (m.tipo === 'lista') return procesarOrden(m);
     if (m.tipo === 'zoomEstado') {
@@ -877,7 +915,7 @@ function lanzarMotor() {
     registro(zoom.detalle);
     return;
   }
-  limpiarPerfilMotor();
+  try { limpiarPerfilMotor(); } catch { /* en uso: se abre con lo que haya */ }
   motorProceso = spawn(nav, [
     '--headless=new', `--user-data-dir=${PERFIL_MOTOR}`, '--no-first-run', '--no-default-browser-check',
     '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--window-size=1280,800',
@@ -891,6 +929,10 @@ function lanzarMotor() {
     `http://localhost:${PORT}/motor`,
   ], { stdio: 'ignore', windowsHide: true });
   registro(`Motor de Zoom iniciado (${path.basename(nav)})`);
+  motorProceso.on('error', e => { // no se pudo abrir (o cerrar)
+    registro(`Error con el motor de Zoom: ${e.message}`);
+    if (motorProceso && !motorProceso.pid) { motorProceso = null; if (!cerrando) setTimeout(lanzarMotor, 10000); }
+  });
   motorProceso.on('exit', () => {
     motorProceso = null;
     if (cerrando) return;
@@ -940,15 +982,7 @@ setInterval(() => {
   }
 }, 5000);
 
-// Registro en la ventana del programa y en registro.txt: quién se conecta y qué hace
-// (ayuda a diagnosticar). El archivo se reinicia cada vez que arranca el programa.
-const ARCHIVO_REGISTRO = path.join(PRIVADO, 'registro.txt');
-const registro = texto => {
-  const linea = `  [${new Date().toLocaleTimeString('es')}] ${texto}`;
-  console.log(linea);
-  try { fs.appendFileSync(ARCHIVO_REGISTRO, linea + '\n'); } catch { /* ignorar */ }
-};
-const quien = ws => `${ws.rol || 'dispositivo'} · código ${ws.huella ? codigoDe(ws.huella) : '?'} · ${ws.nombre || '?'} (${ws.ip || '?'}:${ws.puerto || '?'})`;
+const quien = ws => `${ws.rol || 'dispositivo'} · código ${ws.huella ? codigoDe(ws.huella) : '?'} · ${ws.nombre || '?'} (${ws.ip || ws.ipRemota || '?'}:${ws.puerto || '?'})`;
 
 // Lo único que puede ordenar un asistente: cronómetro y mensajes
 const ORDENES_ASISTENTE = ['crono', 'mensaje', 'borrarMensaje', 'alerta', 'escala', 'destacar', 'horaActual'];
@@ -963,11 +997,10 @@ function admitir(ws) {
     registro(`Desconectado: ${quien(ws)} (código ${codigo}${motivo && motivo.length ? ', ' + motivo : ''})`);
     repartir();
   });
-  ws.on('error', e => registro(`Error de conexión con ${quien(ws)}: ${e.message}`));
   // Las órdenes se aceptan solo si la conexión tiene HOY el rol asistente (el rol puede cambiar)
   ws.on('message', msg => {
-    let m;
-    try { m = JSON.parse(msg); } catch { return; }
+    const m = leerObjeto(msg);
+    if (!m) return;
     if (m.tipo === 'latido') { ws.vivo = true; return; } // la página avisa que sigue viva
     // Cualquier dispositivo aprobado puede cambiar su propio nombre (desde su ⚙ Ajustes)
     if (m.tipo === 'renombrarme') {
@@ -996,9 +1029,8 @@ function conectarDispositivo(ws, req, esEstaPC) {
   }, 5000);
   ws.once('message', msg => {
     clearTimeout(espera);
-    let m;
-    try { m = JSON.parse(msg); } catch { return ws.close(); }
-    if (m.tipo !== 'hola' || !/^[a-f0-9]{64}$/.test(m.id || '')) return ws.close();
+    const m = leerObjeto(msg);
+    if (!m || m.tipo !== 'hola' || !/^[a-f0-9]{64}$/.test(m.id || '')) return ws.close();
     const huella = huellaDe(m.id);
     // equipo: tipo de aparato que detecta la página; nombre: el que propone quien tiene el dispositivo
     const equipo = String(m.equipo || m.nombre || 'Dispositivo').replace(/[^\p{L}\p{N} ·.,()-]/gu, '').slice(0, 60);
@@ -1032,9 +1064,8 @@ function conectarDispositivo(ws, req, esEstaPC) {
     registro(`Esperando aprobación: ${propuesto || equipo} (${equipo}, ${ip}:${req.socket.remotePort}), código ${codigo}`);
     // Mientras espera, quien tiene el dispositivo puede escribir cómo se llama (lo ve el anfitrión)
     ws.on('message', msg => {
-      let n;
-      try { n = JSON.parse(msg); } catch { return; }
-      if (n.tipo !== 'nombre' || pendientes.get(clave) !== pendiente) return;
+      const n = leerObjeto(msg);
+      if (!n || n.tipo !== 'nombre' || pendientes.get(clave) !== pendiente) return;
       pendiente.nombre = nombreDisp(n.nombre);
       avisarPuente();
     });
@@ -1051,6 +1082,8 @@ const VERSION = crypto.randomBytes(6).toString('hex');
 const conVersion = alConectar => ws => {
   ws.vivo = true;
   ws.ipRemota = String(ws._socket && ws._socket.remoteAddress || '').replace('::ffff:', '');
+  // Un mensaje inválido o demasiado grande cierra esa conexión (sin esto, cerraría el programa)
+  ws.on('error', e => registro(`Error de conexión con ${quien(ws)}: ${e.message}`));
   ws.on('pong', () => { ws.vivo = true; });
   ws.send(JSON.stringify({ tipo: 'version', v: VERSION }));
   alConectar(ws);
@@ -1074,6 +1107,7 @@ setInterval(() => {
 // solo se aceptan conexiones desde las propias páginas del programa.
 function aceptarWS(seguro) {
   return (req, socket, head) => {
+    socket.on('error', () => { /* se cortó antes de terminar de conectarse */ });
     const ip = String(req.socket.remoteAddress || '').replace('::ffff:', '');
     const rechazar = () => {
       registro(`Conexión rechazada desde ${ip}: url=${req.url} host=${req.headers.host} origin=${req.headers.origin}`);
@@ -1235,13 +1269,56 @@ function revisarIP() {
   try { fs.writeFileSync(archivo, JSON.stringify({ ip: ahora })); } catch { /* ignorar */ }
 }
 
+// ---- Reabrirse solo después de un error inesperado ----
+// El programa en segundo plano no tiene quien lo vuelva a abrir: antes de cerrarse guarda lo que estaba
+// en curso (reunión, cronómetro y mensaje) y abre otra copia, que lo retoma. Los dispositivos y el panel
+// se reconectan solos. Como mucho 3 veces en 5 minutos: si el error se repite, no queda dando vueltas.
+const ARCHIVO_EN_CURSO = path.join(PRIVADO, 'en-curso.json');
+const MAX_CAIDAS = 3, VENTANA_CAIDAS = 5 * 60000;
+let reabriendo = false;
+function reabrir(e) {
+  if (reabriendo) return;
+  reabriendo = true;
+  registro(`Error inesperado: ${e && e.stack || e}`);
+  const recientes = CAIDAS.filter(t => Date.now() - t < VENTANA_CAIDAS);
+  if (cerrando || recientes.length >= MAX_CAIDAS) {
+    if (!cerrando) registro('El error se repite: el programa no se vuelve a abrir solo');
+    process.exit(1);
+  }
+  try {
+    fs.writeFileSync(ARCHIVO_EN_CURSO, JSON.stringify({ momento: Date.now(), zoomDeseado, cuenta: zoom.cuenta, app: !!lectorApp, crono, mensaje }));
+  } catch { /* se reabre sin retomar */ }
+  try {
+    const hijo = spawn(process.execPath, [process.argv[1], '--fondo'], { detached: true, stdio: 'ignore', windowsHide: true, cwd: CARPETA,
+      env: { ...process.env, ZO_REINICIO: '1', ZO_CAIDAS: [...recientes, Date.now()].join(',') } });
+    hijo.on('spawn', () => { hijo.unref(); process.exit(1); });
+    hijo.on('error', () => process.exit(1));
+  } catch { process.exit(1); }
+}
+// La copia nueva retoma lo que estaba en curso (una sola vez, y solo si fue recién)
+function recuperar() {
+  let r = null;
+  try { r = leerObjeto(fs.readFileSync(ARCHIVO_EN_CURSO, 'utf8')); } catch { return; }
+  try { fs.rmSync(ARCHIVO_EN_CURSO, { force: true }); } catch { /* en uso */ }
+  if (!r || !CAIDAS.length || !(Date.now() - r.momento < VENTANA_CAIDAS)) return;
+  if (r.crono) Object.assign(crono, r.crono);
+  mensaje = r.mensaje || null;
+  if (r.app) usarAppZoom();
+  else if (r.zoomDeseado) {
+    // El motor entra solo a la reunión en cuanto se conecta (ver conectarMotor)
+    zoomDeseado = r.zoomDeseado;
+    zoom = { estado: 'esperando', detalle: 'Volviendo a entrar a la reunión…', reunion: zoomDeseado.reunion, cuenta: r.cuenta || '' };
+  }
+}
+
 const servidores = [];
 async function iniciar() {
   certificado = await obtenerCertificado();
   revisarIP();
+  recuperar();
 
-  const local = http.createServer(atenderLocal);
-  const red = https.createServer({ key: certificado.key, cert: certificado.cert, minVersion: 'TLSv1.2' }, atenderRed);
+  const local = http.createServer(atender(atenderLocal));
+  const red = https.createServer({ key: certificado.key, cert: certificado.cert, minVersion: 'TLSv1.2' }, atender(atenderRed));
   servidores.push(local, red);
   local.on('upgrade', aceptarWS(false));
   red.on('upgrade', aceptarWS(true));
@@ -1272,15 +1349,20 @@ async function iniciar() {
 
   local.listen(PORT, '127.0.0.1', () => {
     red.listen(PORT_SEGURO, () => {
-      // Recién ahora (el programa arrancó de verdad) se reinicia el registro
-      try { fs.writeFileSync(ARCHIVO_REGISTRO, ''); } catch { /* sin archivo, solo pantalla */ }
+      empezarRegistro(); // recién ahora: el programa arrancó de verdad
+      registro(`Programa iniciado: versión ${VERSION_APP}, ${new Date().toLocaleDateString('es')}`);
       console.log(`\nZoom → Orador ${EMPAQUETADO ? 'versión ' + VERSION_APP + ' ' : ''}funcionando. No cierres esta ventana durante la reunión.\n`);
       console.log(`  Puente (en esta PC):   ${urlPuente}`);
       for (const ip of ipsLocales()) console.log(`  Orador (en la red):    https://${ip}:${PORT_SEGURO}`);
       console.log(`\n  Huella del certificado: ${certificado.huella}\n`);
-      if (!process.env.SIN_MOTOR) cerrarMotoresViejos().then(lanzarMotor);
+      if (!process.env.SIN_MOTOR) {
+        // Reabierto tras un error: el motor anterior está saliendo de la reunión; se le da tiempo
+        // antes de cerrarlo, para que no quede un "Panel orador" repetido
+        setTimeout(() => cerrarMotoresViejos().then(lanzarMotor), CAIDAS.length ? 2500 : 0);
+      }
       iniciarAplicacion();
-      if (process.env.ZO_REINICIO) registro(`Programa actualizado a la versión ${VERSION_APP}`);
+      if (CAIDAS.length) registro('El programa se reabrió solo después de un error');
+      else if (process.env.ZO_REINICIO) registro(`Programa actualizado a la versión ${VERSION_APP}`);
       // Una sola ventana del panel: si quedó una abierta (el programa se reinició, se actualizó o
       // se cayó), se reconecta sola en unos segundos y se reusa. Solo si no aparece, se abre una.
       const espera = process.env.ZO_REINICIO ? 8000 : 3500;
@@ -1297,8 +1379,8 @@ async function iniciar() {
 // Sin ventana negra: el programa empaquetado se vuelve a abrir a sí mismo en segundo plano
 // ("--fondo", sin consola) y esta copia termina. ZO_CONSOLA=1 lo deja en la ventana (para ver errores).
 const EN_FONDO = process.argv.includes('--fondo');
-// En segundo plano no hay ventana donde ver un error: queda en registro.txt
-if (EN_FONDO) process.on('uncaughtException', e => { registro(`Error inesperado: ${e && e.stack || e}`); process.exit(1); });
+// En segundo plano no hay ventana donde ver un error: queda en registro.txt y el programa se reabre
+if (EN_FONDO) process.on('uncaughtException', reabrir);
 if (EMPAQUETADO && !EN_FONDO && !process.env.ZO_CONSOLA) {
   const hijo = spawn(process.execPath, [process.argv[1], '--fondo'], { detached: true, stdio: 'ignore', windowsHide: true, cwd: CARPETA });
   hijo.on('spawn', () => { hijo.unref(); process.exit(0); });

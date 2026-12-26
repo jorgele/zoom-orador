@@ -9,6 +9,16 @@ Los números de versión tienen tres partes, por ejemplo **1.7.0**:
 
 Las descargas de cada versión están en [Releases](https://github.com/jorgele/zoom-orador/releases).
 
+## 1.9.2 — 26/12/2026
+- **Más seguro**: un pedido inválido desde otro equipo de la red ya no puede cerrar el programa.
+- Si el programa se cierra por un error inesperado, **se vuelve a abrir solo** y retoma la reunión, el cronómetro y
+  el mensaje.
+- Las cuentas de Zoom y los dispositivos se guardan con una copia: un corte de luz ya no los borra. Si el archivo está
+  ocupado por otro programa, el panel lo avisa en lugar de cerrarse.
+- Modo app de Zoom: si hay varias personas con el mismo nombre (por ejemplo, dos "iPhone"), aparecen todas y se ven
+  todas sus manos levantadas.
+- El registro de la vez anterior queda guardado (`registro-anterior.txt`), para poder ver qué pasó.
+
 ## 1.9.1 — 20/12/2026
 - Recorrido de ayuda: con una reunión ya conectada, el paso "Conectar la reunión" señala el botón
   "Desconectar de la reunión" en lugar de quedar flotando en el medio.

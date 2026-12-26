@@ -159,5 +159,10 @@ programas instalados lo ven en unas horas (o con *Buscar actualizaciones* al pie
   orador o de asistente según el rol que asignó el anfitrión (lo decide el servidor), y cambia
   de vista sin recargar. Se reconecta sola (latido cada 15 s, al volver a primer plano y al
   recuperar la red).
-- `registro.txt`: registro de conexiones y diagnóstico de los dispositivos (se reinicia al arrancar).
+- `archivos.js`: lee y guarda los JSON de `privado/` sin riesgo (escritura completa o nada, copia `.copia`; si uno
+  está dañado se recupera de la copia y queda aparte como `.danado`).
+- `registro.txt`: registro de conexiones y diagnóstico de los dispositivos. Al arrancar, el anterior pasa a
+  `registro-anterior.txt`.
+- Un error inesperado en segundo plano queda en el registro y el programa se reabre solo, retomando la reunión, el
+  cronómetro y el mensaje (como mucho 3 veces en 5 minutos).
 - Variables: `PORT` (3000), `PORT_SEGURO` (3443), `NO_ABRIR=1` (no abrir el navegador).

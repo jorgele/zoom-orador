@@ -273,12 +273,14 @@ export function iniciarBandeja({ alAbrir, alSalir, registro, relanzar = '', icon
     });
     let errores = '';
     proceso.stderr.on('data', d => { errores = (errores + d).slice(-500); });
-    proceso.on('exit', codigo => {
+    const alTerminar = codigo => {
       proceso = null;
       if (cerrada) return;
       registro(`El ícono de la bandeja se cerró (código ${codigo}${errores ? ': ' + errores.replace(/\s+/g, ' ').trim() : ''})`);
       if (++reintentos <= 5) setTimeout(() => { lanzar(); for (const l of Object.values(ultimo)) enviar(l); }, 3000);
-    });
+    };
+    proceso.on('exit', alTerminar);
+    proceso.on('error', e => { if (proceso && !proceso.pid) { errores = e.message; alTerminar('no se pudo abrir'); } });
   };
   const enviar = linea => {
     const limpia = String(linea).replace(/[\r\n]+/g, ' ');

@@ -55,7 +55,7 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
 - `npm start` (desarrollo) · `npm run build` → `dist/ZoomOrador` (node.exe oficial FIRMADO + `app.cjs`
   + `public/` + `Iniciar Zoom Orador.cmd`). NO usar un .exe SEA: Smart App Control lo bloquea.
 - Repo PÚBLICO `github.com/jorgele/zoom-orador` (commits con el correo noreply de GitHub, nunca
-  el Gmail). Publicar: subir `version` en package.json, agregar su sección arriba en `CHANGELOG.md` (español, para el usuario), commit, `git tag -a vX.Y.Z -m "notas"`,
+  uno personal). Publicar: subir `version` en package.json, agregar su sección arriba en `CHANGELOG.md` (español, para el usuario), commit, `git tag -a vX.Y.Z -m "notas"`,
   push de main y la etiqueta → `.github/workflows/publicar.yml` sube `ZoomOrador.zip` (instalar) y
   `actualizacion.zip` (app.cjs + public + lanzador) a Releases.
 - `actualizar.js`: el programa empaquetado (versión inyectada por esbuild `__VERSION_APP__`; con
@@ -123,6 +123,12 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
   `#qrPendientes` (`ubicarPendientes()`); al aprobar/rechazar se cierra sola; al cerrarla vuelve a su lugar.
   Quitados → `privado/dispositivos-anteriores.json` (huella, nombre, rol; 50): si vuelve a pedir acceso, ficha
   "dispositivo conocido" con nombre puesto y su rol marcado ★. Tras un cambio de IP NO se reconoce (localStorage por origen).
+- 1.9.2 (robustez): todo JSON de `privado/` pasa por `archivos.js` (`leerJSON`/`guardarJSON`: nunca tira error, escribe
+  aparte + fsync + rename, copia `.copia`, dañado → `.danado`; si no se pudo leer, no guarda encima). Lo que llega por red
+  se lee SIEMPRE con `leerObjeto`/`leerRuta` (null si no sirve) y los pedidos HTTP van envueltos en `atender()`; toda
+  conexión WS tiene 'error' en `conVersion`; todo `spawn` necesita su 'error'. Con `--fondo`, `uncaughtException` →
+  `reabrir()`: guarda `en-curso.json` (zoomDeseado, crono, mensaje, modo app), abre otra copia con `ZO_CAIDAS` (momentos) y
+  esa lo retoma en `recuperar()`; máx. 3 en 5 min. Modo app: nombres repetidos se numeran (los que tienen mano primero).
 - Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`, `ZO_CONSOLA=1`, `SIN_BANDEJA=1`.
 
 ## Cómo probar (lecciones aprendidas)
@@ -134,10 +140,10 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
 - Páginas de dispositivos: sintaxis compatible ES2016 (verificar con acorn); polyfills en un script ES5 aparte.
 - Cerrar al final pestañas del navegador integrado: si queda una en `/puente` ocupa conexiones.
 
-## Entorno del usuario
-PC anfitrión `192.168.1.222`. Hubo un conflicto de IP fija entre dos teléfonos (ya resuelto) que
-parecía un bug. Android congela pestañas en segundo plano (un teléfono = un navegador = un rol).
-El usuario prefiere respuestas breves, en español, y que se verifique todo antes de entregar.
+## A tener en cuenta
+- Repo público: nada de datos reales (nombres, congregaciones, IP, correos) en código, ejemplos ni en este archivo.
+- Dos dispositivos con la misma IP fija parecen un bug del programa: descartarlo primero.
+- Android congela pestañas en segundo plano (un teléfono = un navegador = un rol).
 
 ## Pendiente / ideas
 - Probar en reunión real: cierre limpio (sin "Panel orador" repetidos) y micrófonos.
