@@ -16,12 +16,12 @@ Con **Solo cronómetro** (en el panel o en un asistente) el orador ve nada más 
 grande, y los mensajes: para las asignaciones en las que no hacen falta los participantes. No
 desconecta la reunión, y también sirve sin ninguna reunión ni cuenta de Zoom.
 
-## Modo experimental: sin credenciales de Zoom
+## Conectarse a la reunión abierta (sin credenciales)
 
-Si no se pueden crear las credenciales (por ejemplo, el usuario no es administrador de la cuenta de
-Zoom), el panel ofrece **Usar la app de Zoom de esta PC (experimental)**: se entra a la reunión con
-la aplicación de Zoom, se abre **Participantes** y Zoom Orador lee esa lista (nombres, manos y
-micrófonos) con la accesibilidad de Windows. La ventana de la reunión puede quedar detrás de otras,
+No hace falta crear credenciales de Zoom (para eso hay que ser administrador de la cuenta): con
+**Conectarse a la reunión abierta**, se entra a la reunión como siempre, con la aplicación de Zoom de
+esta PC, se abre **Participantes** y Zoom Orador lee esa lista (nombres, manos y micrófonos) con la
+accesibilidad de Windows. La ventana de la reunión puede quedar detrás de otras,
 pero no achicada a la ventanita flotante.
 
 ## Instalar

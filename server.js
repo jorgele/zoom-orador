@@ -431,8 +431,8 @@ function limpiarParticipantes(lista) {
 }
 // ---- Ajustes de la pantalla del orador, guardados en cada cuenta de Zoom ----
 // Tamaños, hora actual y cronómetro (modo, minutos, hora de fin, tiempo asignado) se guardan en
-// privado/config.json para cada "perfil": cada cuenta de Zoom (cuenta.ajustes) y el modo experimental
-// de la app de Zoom, que cuenta como una más (config.ajustesApp). Sobreviven a reinicios y actualizaciones.
+// privado/config.json para cada "perfil": cada cuenta de Zoom (cuenta.ajustes) y la reunión
+// abierta en la app de Zoom, que cuenta como una más (config.ajustesApp). Sobreviven a reinicios y actualizaciones.
 // Quien usa solo el cronómetro, sin haber conectado nunca Zoom, tiene los suyos (config.ajustesCrono).
 // Al arrancar se aplican los del último perfil usado (config.ultimoPerfil: id de cuenta, 'app' o 'crono').
 const PERFILES_PROPIOS = { app: 'ajustesApp', crono: 'ajustesCrono' }; // los que no son una cuenta → dónde se guardan
@@ -826,22 +826,22 @@ function enviarAlMotor(obj) {
   if (motorWs && motorWs.readyState === 1) motorWs.send(JSON.stringify(obj));
   else zoom = { ...zoom, estado: 'esperando', detalle: 'El motor de Zoom se está iniciando…' };
 }
-// ---- Modo experimental: leer la lista de la app de Zoom de esta PC (ver lector-zoom.js) ----
+// ---- Reunión abierta (modo 'app', sin credenciales): leer la lista de la app de Zoom de esta PC (ver lector-zoom.js) ----
 let lectorApp = null;
 const TEXTO_APP = {
   sinZoom: 'Abrí la aplicación de Zoom y entrá a la reunión',
   sinReunion: 'Entrá a la reunión con la aplicación de Zoom de esta PC',
   flotante: 'Agrandá la ventana de la reunión de Zoom (achicada a la ventanita flotante no se puede leer)',
   sinPanel: 'En la reunión de Zoom, abrí "Participantes"',
-  error: 'No se pudo leer la app de Zoom',
+  error: 'No se pudo leer la reunión abierta en Zoom',
 };
 function usarAppZoom() {
   if (lectorApp) return;
   if (zoomDeseado || ['conectado', 'conectando'].includes(zoom.estado)) enviarAlMotor({ tipo: 'zoom', accion: 'salir' });
   zoomDeseado = null;
   cambiarPerfil('app');
-  registro('Usar la app de Zoom de esta PC (modo experimental)');
-  zoom = { estado: 'esperando', detalle: 'Buscando la reunión en la app de Zoom…', reunion: '', cuenta: 'App de Zoom', modo: 'app' };
+  registro('Conectarse a la reunión abierta en la app de Zoom (sin credenciales)');
+  zoom = { estado: 'esperando', detalle: 'Buscando la reunión abierta en Zoom…', reunion: '', cuenta: 'Reunión abierta', modo: 'app' };
   lista = { conectado: false, participantes: [] };
   const entorno = { ...process.env }; delete entorno.PSModulePath;
   lectorApp = iniciarLector({
@@ -849,8 +849,8 @@ function usarAppZoom() {
     alLeer: ({ estado: e, detalle, participantes }) => {
       if (!lectorApp) return;
       const ok = e === 'ok';
-      const nuevo = { estado: ok ? 'conectado' : 'esperando', detalle: ok ? '' : (TEXTO_APP[e] || e) + (e === 'error' && detalle ? ` (${detalle})` : ''), reunion: '', cuenta: 'App de Zoom', modo: 'app' };
-      if (nuevo.estado !== zoom.estado || nuevo.detalle !== zoom.detalle) registro(`App de Zoom: ${nuevo.estado}${nuevo.detalle ? ' (' + nuevo.detalle + ')' : ''}`);
+      const nuevo = { estado: ok ? 'conectado' : 'esperando', detalle: ok ? '' : (TEXTO_APP[e] || e) + (e === 'error' && detalle ? ` (${detalle})` : ''), reunion: '', cuenta: 'Reunión abierta', modo: 'app' };
+      if (nuevo.estado !== zoom.estado || nuevo.detalle !== zoom.detalle) registro(`Reunión abierta: ${nuevo.estado}${nuevo.detalle ? ' (' + nuevo.detalle + ')' : ''}`);
       // Se estaba leyendo y se dejó de poder (ventana achicada, Participantes cerrado, Zoom cerrado):
       // la pantalla del orador queda sin lista, así que se avisa también desde el ícono junto al reloj
       // (con "solo cronómetro" nadie está viendo la lista: se avisa recién al volver a mostrarla)
@@ -880,7 +880,7 @@ function dejarAppZoom() {
   appSinLeer = false;
   if (!lectorApp) return;
   lectorApp.detener(); lectorApp = null;
-  registro('Dejar de usar la app de Zoom');
+  registro('Desconectarse de la reunión abierta');
   zoom = { estado: 'desconectado', detalle: '', reunion: '', cuenta: '' };
   lista = { conectado: false, participantes: [] };
   repartir();
@@ -895,7 +895,7 @@ function conectarMotor(ws) {
   ws.on('message', msg => {
     const m = leerObjeto(msg);
     if (!m) return;
-    if (lectorApp) return; // modo "app de Zoom": el motor no manda
+    if (lectorApp) return; // reunión abierta (modo 'app'): el motor no manda
     if (m.tipo === 'lista') return procesarOrden(m);
     if (m.tipo === 'zoomEstado') {
       zoom = { estado: String(m.estado), detalle: String(m.detalle || '').slice(0, 300), reunion: zoomDeseado ? zoomDeseado.reunion : '', cuenta: zoomDeseado ? zoom.cuenta : '' };
@@ -1222,7 +1222,8 @@ let avisoCerrarPanel = false, avisoVersion = '';
 function actualizarBandeja() {
   if (!bandeja) return;
   const enCurso = ['conectado', 'conectando', 'esperando'].includes(zoom.estado);
-  let texto = zoom.estado === 'conectado' ? `${zoom.cuenta ? zoom.cuenta + ': ' : ''}en la reunión (${lista.participantes.length} participantes)`
+  let texto = zoom.estado === 'conectado' && zoom.modo === 'app' ? `Leyendo la reunión abierta (${lista.participantes.length} participantes)`
+    : zoom.estado === 'conectado' ? `${zoom.cuenta ? zoom.cuenta + ': ' : ''}en la reunión (${lista.participantes.length} participantes)`
     : enCurso ? 'Conectando a Zoom…'
     : zoom.estado === 'error' ? 'Error al conectar con Zoom'
     : soloCrono ? 'Solo cronómetro' : 'Sin reunión';

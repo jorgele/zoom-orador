@@ -138,6 +138,8 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
   Dispositivos: `a.visto` (última conexión, margen 1 h) en `dispositivos.json`; `olvidarViejos()` a los `DIAS_RECUERDO` (45) → pasa a
   `dispositivos-anteriores.json`. El panel muestra conectados; el resto en `#recordados`, plegado. El id del dispositivo se repite en la
   cookie `zo_id` (la escribe la página, la renueva `renovarIdentidad()`), porque Safari borra localStorage a los ~7 días sin uso; no da acceso.
+  El "modo experimental" / "app de Zoom" pasa a llamarse para el usuario "Conectarse a la reunión abierta (sin credenciales)" / "Reunión
+  abierta": es el modo más usado. En el código sigue siendo `modo:'app'`, `usarAppZoom()`, `.usarApp`, `ajustesApp`.
 - Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`, `ZO_CONSOLA=1`, `SIN_BANDEJA=1`.
 
 ## Cómo probar (lecciones aprendidas)

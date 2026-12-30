@@ -1,4 +1,4 @@
-// ---- Modo experimental: leer la app de Zoom de esta PC (sin credenciales del SDK) ----
+// ---- Reunión abierta: leer la app de Zoom de esta PC (sin credenciales del SDK) ----
 // Quien maneja la PC entra a la reunión con la aplicación de Zoom, como cualquier participante,
 // y abre el panel "Participantes". Un proceso de PowerShell oculto lee ese panel cada segundo con
 // UI Automation (la accesibilidad de Windows, la misma que usan los lectores de pantalla) y manda
@@ -181,7 +181,7 @@ export function iniciarLector({ alLeer, registro, entorno }) {
       proceso = null;
       if (detenido) return;
       registro(`El lector de la app de Zoom se cerró (código ${codigo})${errores ? ': ' + errores.trim().split('\n')[0] : ''}`);
-      if (++reintentos > 5) { alLeer({ estado: 'error', detalle: 'No se pudo leer la app de Zoom', participantes: [] }); return; }
+      if (++reintentos > 5) { alLeer({ estado: 'error', detalle: 'el lector se cerró varias veces', participantes: [] }); return; }
       setTimeout(arrancar, 2000);
     };
     proceso.on('exit', alTerminar);

@@ -207,7 +207,7 @@
   <p class="ayuda" id="ayudaInicial" hidden>Agregá la cuenta de Zoom de cada congregación que use esta PC.
   Después, al conectar, elegís cuál usar. Si todavía no tenés los datos de Zoom, tocá
   <a href="#" class="tutorialZoom">cómo crear las credenciales</a>.</p>
-  <p class="ayuda" id="ayudaApp">¿No podés crear las credenciales? <button type="button" class="enlace usarApp" id="usarApp2">Usar la app de Zoom de esta PC (experimental)</button><button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Para cuando no se pueden crear las credenciales de Zoom. Entrá a la reunión con la aplicación de Zoom de esta PC, como cualquier participante, y abrí Participantes (la ventana de la reunión puede quedar detrás de otras, pero no achicada a la ventanita flotante). Zoom Orador lee esa lista: nombres, manos levantadas y micrófonos. Es experimental: si Zoom cambia su aplicación, puede dejar de funcionar."></button></p>
+  <p class="ayuda" id="ayudaApp">¿No podés crear las credenciales? <button type="button" class="enlace usarApp" id="usarApp2">Conectarse a la reunión abierta (sin credenciales)</button><button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Usa la reunión que ya tenés abierta en la aplicación de Zoom de esta PC: no hace falta número, código ni credenciales. Entrá a la reunión como siempre y abrí Participantes (la ventana de la reunión puede quedar detrás de otras, pero no achicada a la ventanita flotante). Zoom Orador lee esa lista: nombres, manos levantadas y micrófonos. Si Zoom cambia su aplicación, puede dejar de funcionar."></button></p>
   <p class="ayuda" id="ayudaSolo">¿No vas a mostrar participantes? <button type="button" class="enlace" id="usarSolo">Usar solo el cronómetro y los mensajes (sin Zoom)</button></p>
   <ul id="listaCuentas" class="dispositivos"></ul>
   <form id="formConfig">
@@ -236,7 +236,7 @@
   <label>Nombre en la reunión<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Así aparece Zoom Orador en la lista de participantes. Si la reunión tiene sala de espera, el anfitrión tiene que admitirlo con este nombre. No usa cámara ni micrófono."></button> <input id="nombre" value="Panel orador" required></label>
   <button type="submit" class="boton-principal">Conectar</button>
   <button type="button" class="enlace" id="cambiarCred">Cuentas de Zoom (agregar, modificar o borrar)</button>
-  <span class="modoApp"><button type="button" class="enlace usarApp" id="usarApp">Usar la app de Zoom de esta PC (experimental)</button><button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Para cuando no se pueden crear las credenciales de Zoom. Entrá a la reunión con la aplicación de Zoom de esta PC, como cualquier participante, y abrí Participantes (la ventana de la reunión puede quedar detrás de otras, pero no achicada a la ventanita flotante). Zoom Orador lee esa lista: nombres, manos levantadas y micrófonos. Es experimental: si Zoom cambia su aplicación, puede dejar de funcionar."></button></span>
+  <span class="modoApp"><button type="button" class="enlace usarApp" id="usarApp">Conectarse a la reunión abierta (sin credenciales)</button><button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Usa la reunión que ya tenés abierta en la aplicación de Zoom de esta PC: no hace falta número, código ni credenciales. Entrá a la reunión como siempre y abrí Participantes (la ventana de la reunión puede quedar detrás de otras, pero no achicada a la ventanita flotante). Zoom Orador lee esa lista: nombres, manos levantadas y micrófonos. Si Zoom cambia su aplicación, puede dejar de funcionar."></button></span>
 </form>
 
 <!-- Lo que se usa durante la reunión -->
@@ -287,7 +287,7 @@
   </div>
 
   <details class="seccion">
-    <summary>Ajustes de la pantalla del orador<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Tamaño de la letra de la lista y del cronómetro en las pantallas del orador, y si se ve la hora actual debajo del cronómetro. Se guardan para la cuenta de Zoom en uso (el modo experimental tiene los suyos) y se mantienen aunque se reinicie o actualice el programa. El orador también puede cambiar la letra desde su pantalla."></button></summary>
+    <summary>Ajustes de la pantalla del orador<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Tamaño de la letra de la lista y del cronómetro en las pantallas del orador, y si se ve la hora actual debajo del cronómetro. Se guardan para la cuenta de Zoom en uso (la conexión a la reunión abierta tiene los suyos) y se mantienen aunque se reinicie o actualice el programa. El orador también puede cambiar la letra desde su pantalla."></button></summary>
     <div class="ajuste"><span>Letra de la lista y del mensaje</span>
       <span class="grupo"><button type="button" id="escMenos">A−</button><button type="button" id="escNormal" title="Volver a 100%"><span id="escValor">100%</span></button><button type="button" id="escMas">A+</button></span></div>
     <div class="ajuste"><span>Tamaño del cronómetro</span>
@@ -370,7 +370,7 @@ async function iniciar() {
   cuentas = info.cuentas || [];
   mostrarCuentas(info.ultima);
   configurado = info.configurado;
-  // Sin cuentas, el panel igual se usa con "solo cronómetro" o con la app de Zoom
+  // Sin cuentas, el panel igual se usa con "solo cronómetro" o con la reunión abierta
   const sinCuentaIgual = soloCrono || (zoomActual && zoomActual.modo === 'app');
   $('controles').hidden = !info.configurado && !sinCuentaIgual;
   if (!info.configurado && !sinCuentaIgual) { abrirCuentas(); estado('Falta agregar una cuenta de Zoom.'); }
@@ -568,7 +568,7 @@ function mostrarSoloCrono(si) {
   if (si) $('panelCuentas').hidden = true;
 }
 let sinCuentaAntes = false, leyoApp = false;
-// Modo app de Zoom: si no se puede leer la lista, aviso bien visible (la pantalla del orador queda sin participantes)
+// Reunión abierta (modo 'app'): si no se puede leer la lista, aviso bien visible (la pantalla del orador queda sin participantes)
 function mostrarAvisoApp(detalle) {
   const caja = $('avisoApp');
   if (!detalle) { caja.hidden = true; if (zoomActual && zoomActual.modo === 'app' && zoomActual.estado === 'conectado') leyoApp = true; return; }
@@ -582,7 +582,7 @@ function mostrarZoom(z, motorListo, m) {
   if (!z) return;
   zoomActual = z;
   const modoApp = z.modo === 'app';
-  // Sin cuentas cargadas, el panel se usa igual con la app de Zoom (modo experimental) o con "solo cronómetro"
+  // Sin cuentas cargadas, el panel se usa igual con la reunión abierta (modo 'app') o con "solo cronómetro"
   const sinCuentaIgual = modoApp || soloCrono;
   if (!configurado) {
     $('controles').hidden = !sinCuentaIgual;
@@ -604,11 +604,12 @@ function mostrarZoom(z, motorListo, m) {
   if (z.estado === 'conectado' && m) t += ` (${(m.participantes || []).length} participantes)`;
   if (enCurso && z.cuenta) t = `${z.cuenta} · ${t}`;
   if (motorListo === false && z.estado === 'desconectado') t = 'Iniciando el motor de Zoom…';
-  if (modoApp && z.estado === 'conectado') t = `App de Zoom (experimental) · leyendo ${(m && m.participantes || []).length} participantes`;
-  else if (modoApp) t = `App de Zoom (experimental) · ${z.detalle || 'esperando'}`;
+  if (modoApp && z.estado === 'conectado') t = `Reunión abierta · leyendo ${(m && m.participantes || []).length} participantes`;
+  else if (modoApp) t = `Reunión abierta · ${z.detalle || 'esperando'}`;
   if (soloCrono) {
     const cuantos = ` (${(m && m.participantes || []).length} participantes)`;
-    if (z.estado === 'conectado') t = `${z.cuenta ? z.cuenta + ' · ' : ''}Conectado a la reunión${cuantos}. El orador ve solo el cronómetro.`;
+    if (modoApp && z.estado === 'conectado') t += '. El orador ve solo el cronómetro.';
+    else if (z.estado === 'conectado') t = `${z.cuenta ? z.cuenta + ' · ' : ''}Conectado a la reunión${cuantos}. El orador ve solo el cronómetro.`;
     else if (z.estado === 'desconectado' && !pedirZoom) t = 'Solo cronómetro, sin reunión de Zoom.' + (z.detalle ? ` (${z.detalle})` : '');
   }
   estado(t);
@@ -890,7 +891,7 @@ $('conectarIgual').onclick = () => { pedirZoom = true; if (!configurado) abrirCu
 document.querySelectorAll('.usarApp').forEach(b => b.onclick = () => {
   if (!ws || ws.readyState !== 1) return estado('Sin conexión con el programa. Abrí Zoom Orador de nuevo.');
   enviar({ tipo: 'zoom', accion: 'conectar', modo: 'app' });
-  estado('Buscando la reunión en la app de Zoom…');
+  estado('Buscando la reunión abierta en Zoom…');
 });
 
 // Conectar: se le pide al programa, que entra con el motor de Zoom

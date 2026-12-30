@@ -17,6 +17,8 @@ Las descargas de cada versión están en [Releases](https://github.com/jorgele/z
   "Recordados, sin conectar" y entran solos cuando vuelven a conectarse.
 - Los dispositivos se recuerdan **45 días** desde la última vez que se conectaron. Pasado ese tiempo hay que aprobarlos de
   nuevo (con el nombre y el rol que tenían ya propuestos). Para los que ya estaban aprobados, el plazo empieza ahora.
+- El modo experimental ("Usar la app de Zoom de esta PC") ahora se llama **Conectarse a la reunión abierta (sin
+  credenciales)**. Funciona igual que antes.
 - iPhone y iPad: el dispositivo sigue siendo reconocido aunque Safari borre los datos guardados por la página.
 - Un mensaje destacado muy largo ya no se corta en pantallas chicas: la letra se achica hasta que entra.
 
