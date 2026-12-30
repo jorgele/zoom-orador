@@ -832,6 +832,9 @@ $('formReunion').onsubmit = e => {
   // ---- Recorrido: se muestra solo la primera vez (y con el botón "Ayuda") ----
   // Cada paso señala una parte del panel. Si esa parte todavía no está a la vista (falta una cuenta o una reunión),
   // se la muestra solo mientras dura su tarjeta, con el texto "o".
+  // Al actualizar el programa el recorrido NO vuelve a salir. Si una versión trae una función que vale la pena conocer,
+  // su paso lleva "novedad" (el número siguiente al más alto) y "tn" (su título): a quien ya hizo el recorrido le sale
+  // solo esa tarjeta, una única vez.
   const PASOS = [
     { t: 'Bienvenido a Zoom Orador', p: ['Esta PC entra a la reunión de Zoom como un participante más ("Panel orador") y reparte la lista de participantes, el cronómetro y los mensajes a las tablets y teléfonos del lugar.', 'Te muestro en un minuto cada parte del panel. Lo podés repetir cuando quieras con el botón ❓ Ayuda.'] },
     { sel: '#estado', t: 'Estado de la conexión', p: ['Acá ves siempre si Zoom Orador está conectado a la reunión, esperando que lo admitan o desconectado.'] },
@@ -839,7 +842,7 @@ $('formReunion').onsubmit = e => {
     { sel: '#formReunion', t: 'Conectar la reunión', p: ['Elegí la congregación, poné el número y el código de la reunión y tocá Conectar.', 'Si hay sala de espera, admití a "Panel orador" desde Zoom.'], o: 'Con la cuenta cargada, acá vas a conectar la reunión: elegís la congregación, ponés el número y el código de la reunión y tocás Conectar.',
       // Ya conectado: el formulario no está; se señala el botón para desconectarse
       alt: '#salir', ap: ['Ya estás conectado a una reunión. Para conectar otra, primero tocá "Desconectar de la reunión": ahí vuelven a aparecer la congregación, el número y el código.'] },
-    { sel: '#modoPantalla', t: 'Qué ve el orador', p: ['Si en una asignación no hacen falta los participantes, tocá "Solo cronómetro": el orador ve nada más que el reloj, en grande, y los mensajes. La reunión sigue conectada y la lista vuelve en el momento.', 'También podés usarlo así sin conectar ninguna reunión.'], o: 'Acá vas a elegir qué ve el orador: los participantes con el cronómetro, o "Solo cronómetro": nada más que el reloj, en grande, y los mensajes. Eso último sirve también sin ninguna reunión.' },
+    { sel: '#modoPantalla', t: 'Qué ve el orador', novedad: 1, tn: 'Novedad: solo cronómetro', p: ['Si en una asignación no hacen falta los participantes, tocá "Solo cronómetro": el orador ve nada más que el reloj, en grande, y los mensajes. La reunión sigue conectada y la lista vuelve en el momento.', 'También podés usarlo así sin conectar ninguna reunión.'], o: 'Acá vas a elegir qué ve el orador: los participantes con el cronómetro, o "Solo cronómetro": nada más que el reloj, en grande, y los mensajes. Eso último sirve también sin ninguna reunión.' },
     { sel: '#controles .principal .tarjeta', t: 'Cronómetro', p: ['Se maneja desde acá o desde un asistente. El orador lo ve grande, y en rojo si se pasa del tiempo.'], o: 'Cuando haya una cuenta cargada, acá vas a tener el cronómetro para el orador: hacia adelante, regresivo o hasta una hora.' },
     { sel: '#formMensaje', t: 'Mensajes al orador', p: ['Escribí un mensaje corto y aparece en la pantalla del orador, destacado 10 segundos. "Llamar la atención" hace destellar su pantalla en rojo.'], o: 'También vas a poder mandarle mensajes cortos al orador y llamarle la atención con un destello.' },
     { sel: '#orador', t: 'Tablets y teléfonos', p: ['Con "Conectar un dispositivo" sumás uno, con un código QR o escribiendo la dirección: le ponés un nombre y lo aprobás como orador o asistente.', 'Acá ves cuáles están conectados y podés cambiarles el nombre, el rol o quitarlos.'] },
@@ -847,7 +850,8 @@ $('formReunion').onsubmit = e => {
     { t: 'Siempre encendido', icono: true, p: ['Si cerrás esta ventana, Zoom Orador sigue funcionando y las pantallas no se cortan. Este ícono queda junto al reloj de Windows (si no lo ves, tocá la flechita ^): tocalo para volver al panel, o clic derecho → Salir para cerrarlo.'] },
   ];
   const visible = el => el && el.offsetParent !== null && el.getBoundingClientRect().height > 0;
-  let capa = null, indice = 0, pasos = [];
+  const NOVEDAD = Math.max(...PASOS.map(p => p.novedad || 0));
+  let capa = null, indice = 0, pasos = [], novedades = false;
 
   const quitarMuestra = () => todos('.muestra', e => e.classList.remove('muestra'));
   function mostrarPaso() {
@@ -861,12 +865,13 @@ $('formReunion').onsubmit = e => {
     const ver = visible(objetivo);
     if (ver) objetivo.scrollIntoView({ block: 'center' });
     const foco = capa.querySelector('.foco'), caja = capa.querySelector('.paso');
-    caja.querySelector('h3').textContent = paso.t;
+    caja.querySelector('h3').textContent = novedades ? paso.tn : paso.t;
     caja.querySelector('.textos').replaceChildren(...(falta && paso.o ? [paso.o] : textos).map(t => Object.assign(document.createElement('p'), { textContent: t })));
     caja.querySelector('.icono').hidden = !paso.icono;
-    caja.querySelector('.cuenta').textContent = (indice + 1) + ' de ' + pasos.length;
+    caja.querySelector('.cuenta').textContent = pasos.length > 1 ? (indice + 1) + ' de ' + pasos.length : '';
+    caja.querySelector('.salir').hidden = pasos.length === 1;
     caja.querySelector('.anterior').hidden = indice === 0;
-    caja.querySelector('.siguiente').textContent = indice === pasos.length - 1 ? 'Terminar' : 'Siguiente →';
+    caja.querySelector('.siguiente').textContent = indice === pasos.length - 1 ? (novedades ? 'Entendido' : 'Terminar') : 'Siguiente →';
     foco.classList.toggle('sin', !ver);
     if (ver) {
       const r = objetivo.getBoundingClientRect(), m = 6;
@@ -885,14 +890,16 @@ $('formReunion').onsubmit = e => {
     if (!capa) return;
     capa.remove(); capa = null;
     quitarMuestra();
-    try { localStorage.setItem('zo_recorrido', '1'); } catch (e) { /* sin almacenamiento */ }
-    fetch('/recorrido', { method: 'POST' }).catch(() => { /* sin servidor: queda en el navegador */ });
+    try { localStorage.setItem('zo_recorrido', '1'); localStorage.setItem('zo_novedad', NOVEDAD); } catch (e) { /* sin almacenamiento */ }
+    fetch('/recorrido', { method: 'POST', body: JSON.stringify({ novedad: NOVEDAD }) }).catch(() => { /* sin servidor: queda en el navegador */ });
     removeEventListener('resize', mostrarPaso);
   }
-  function empezar() {
+  function empezar(soloNovedades, desde) {
     cerrar(); terminar();
     // Quedan afuera los pasos de algo que no está a la vista y no tienen texto "o"
-    pasos = PASOS.filter(p => !p.sel || p.o || visible(document.querySelector(p.sel)));
+    novedades = soloNovedades;
+    pasos = PASOS.filter(p => (novedades ? p.novedad > desde : !p.sel || p.o || visible(document.querySelector(p.sel))));
+    if (!pasos.length) return;
     indice = 0;
     capa = document.createElement('div');
     capa.id = 'recorrido'; capa.setAttribute('role', 'dialog'); capa.setAttribute('aria-modal', 'true'); capa.setAttribute('aria-label', 'Recorrido por el panel');
@@ -912,14 +919,20 @@ $('formReunion').onsubmit = e => {
     addEventListener('resize', mostrarPaso);
     mostrarPaso();
   }
-  document.getElementById('verRecorrido').onclick = empezar;
+  document.getElementById('verRecorrido').onclick = () => empezar(false);
   // Primera vez: cuando el panel ya mostró sus secciones
   // (Salir, Escape o Terminar cuentan igual: no vuelve a salir solo)
-  let visto = false;
-  try { visto = localStorage.getItem('zo_recorrido') === '1'; } catch (e) { /* sin almacenamiento */ }
-  if (!visto) fetch('/recorrido').then(r => r.json()).catch(() => ({})).then(r => {
-    if (r.visto) { try { localStorage.setItem('zo_recorrido', '1'); } catch (e) { /* sin almacenamiento */ } return; }
-    setTimeout(() => { if (!capa && !document.querySelector('#pendientes .pendiente')) empezar(); }, 1500);
+  // Después, solo las novedades que no vio; y nunca en medio de una reunión (quedan para la próxima vez que se abra)
+  let visto = false, novedad = 0;
+  try { visto = localStorage.getItem('zo_recorrido') === '1'; novedad = Number(localStorage.getItem('zo_novedad')) || 0; } catch (e) { /* sin almacenamiento */ }
+  if (!visto || novedad < NOVEDAD) fetch('/recorrido').then(r => r.json()).catch(() => null).then(r => {
+    if (!r && visto) return;
+    visto = visto || !!(r && r.visto); novedad = Math.max(novedad, (r && r.novedad) || 0);
+    if (visto && novedad >= NOVEDAD) return;
+    setTimeout(() => {
+      if (capa || document.querySelector('#pendientes .pendiente') || (visto && ultimo && enCurso(ultimo.zoom))) return;
+      empezar(visto, novedad);
+    }, 1500);
   });
 })();
 </script>

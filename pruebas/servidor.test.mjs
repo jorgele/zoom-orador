@@ -212,9 +212,12 @@ test('páginas y direcciones locales', conPrograma({}, async p => {
     assert.ok(!texto.includes('comun.js"'), `${ruta}: lo que comparten las páginas va adentro, en un solo pedido`);
   }
   for (const ruta of ['/no-existe', '/config', '/icono.png', '/certificado']) assert.equal((await p.pedir(ruta)).status, 404, ruta);
-  assert.deepEqual(await (await p.pedir('/recorrido')).json(), { visto: false });
-  assert.deepEqual(await (await p.pedir('/recorrido', { method: 'POST', headers: { Origin: p.local } })).json(), { visto: true });
-  assert.deepEqual(await (await p.pedir('/recorrido')).json(), { visto: true });
+  const recorrido = async body => (await p.pedir('/recorrido', body === undefined ? {} : { method: 'POST', headers: { Origin: p.local }, body })).json();
+  assert.deepEqual(await recorrido(), { visto: false, novedad: 0 });
+  assert.deepEqual(await recorrido(''), { visto: true, novedad: 0 });
+  assert.deepEqual(await recorrido('{"novedad":2}'), { visto: true, novedad: 2 });
+  for (const malo of ['{"novedad":1}', '{"novedad":"x"}', 'null', '{']) assert.deepEqual(await recorrido(malo), { visto: true, novedad: 2 }, malo);
+  assert.deepEqual(await recorrido(), { visto: true, novedad: 2 });
 }));
 
 test('nadie de afuera puede usar el puerto local', conPrograma({ privado: CON_CUENTA }, async p => {

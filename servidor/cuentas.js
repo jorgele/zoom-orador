@@ -1,6 +1,6 @@
 // Cuentas de Zoom (una por congregación), guardadas en privado/config.json:
 //   { cuentas: [{ id, nombre, sdkKey, sdkSecret, reunion, clave, nombreReunion, reuniones: [{ reunion, clave }], ajustes }],
-//     ultima: id, ultimoPerfil, ajustesApp, ajustesCrono, recorridoVisto }
+//     ultima: id, ultimoPerfil, ajustesApp, ajustesCrono, recorridoVisto, novedadVista }
 // reunion/clave/nombreReunion = los datos de la última reunión de esa cuenta (para no reescribirlos).
 // ajustes: ver pantalla.js.
 import crypto from 'node:crypto';

@@ -105,10 +105,15 @@ function firma(req, res, url) {
 }
 // Recorrido de bienvenida del panel: se recuerda acá (y no solo en el navegador del panel,
 // que se cierra a la fuerza y puede no llegar a guardar lo suyo)
-function recorrido(req, res) {
-  const config = leerConfig();
-  if (req.method === 'POST' && !config.recorridoVisto) { config.recorridoVisto = true; guardarConfig(config); }
-  json(res, { visto: !!config.recorridoVisto });
+// novedad: número de la última función nueva que ya se le mostró (ver PASOS en puente.html)
+async function recorrido(req, res) {
+  const nueva = req.method === 'POST' ? Math.floor(Number((leerObjeto(await leerTexto(req, 200)) || {}).novedad)) || 0 : 0;
+  const config = leerConfig(), novedad = Math.max(Number(config.novedadVista) || 0, nueva);
+  if (req.method === 'POST' && (!config.recorridoVisto || novedad !== config.novedadVista)) {
+    Object.assign(config, { recorridoVisto: true, novedadVista: novedad });
+    guardarConfig(config);
+  }
+  json(res, { visto: !!config.recorridoVisto, novedad: Number(config.novedadVista) || 0 });
 }
 function icono(req, res) {
   if (!iconoPng) return responder(res, 404, 'text/plain', 'Sin ícono');

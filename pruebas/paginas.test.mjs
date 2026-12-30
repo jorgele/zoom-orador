@@ -15,7 +15,7 @@ const conPaginas = (opciones, prueba) => async () => {
   p.pagina = async (ruta, width = 1100, height = 900) => {
     const contexto = await navegador.newContext({ viewport: { width, height } }), pagina = await contexto.newPage();
     pagina.on('pageerror', e => errores.push(`${ruta}: ${e.message}`));
-    if (!opciones.recorrido) await pagina.addInitScript(() => localStorage.setItem('zo_recorrido', '1'));
+    if (!opciones.recorrido) await pagina.addInitScript(() => { localStorage.setItem('zo_recorrido', '1'); localStorage.setItem('zo_novedad', '99'); });
     await pagina.goto(p.local + ruta);
     pagina.ve = s => pagina.locator(s).isVisible();
     pagina.texto = s => pagina.locator(s).textContent();
@@ -88,6 +88,29 @@ test('primera vez: agregar una cuenta, y el recorrido de bienvenida', { skip }, 
     assert.ok((await panel.texto('#burbuja')).length > 40, `la ayuda ${i + 1} explica algo`);
     await panel.keyboard.press('Escape'); // abierta puede tapar al botón siguiente
   }
+}));
+
+test('al actualizar no se repite el recorrido: solo la novedad, una vez y fuera de una reunión', { skip }, conPaginas({ recorrido: true,
+  privado: { 'config.json': { ...CON_CUENTA['config.json'], novedadVista: undefined } } }, async p => {
+  const motor = await motorQueContesta(p);
+  motor.mandar({ tipo: 'zoomEstado', estado: 'conectado' });
+  const enReunion = await p.pagina('/puente');
+  await enReunion.hastaVer('#salir');
+  await pausa(2200);
+  assert.equal(await enReunion.locator('#recorrido').count(), 0, 'en medio de una reunión no molesta');
+  await enReunion.click('#salir');
+  await enReunion.hastaVer('#formReunion');
+
+  const panel = await p.pagina('/puente');
+  await panel.hastaVer('#recorrido');
+  assert.deepEqual([await panel.texto('#recorrido h3'), await panel.texto('#recorrido .siguiente')], ['Novedad: solo cronómetro', 'Entendido']);
+  await panel.click('#recorrido .siguiente');
+  assert.equal(await panel.locator('#recorrido').count(), 0, 'es una sola tarjeta');
+  await hasta(() => p.leer('config.json').novedadVista === 1, 'que se recuerde');
+  const otraVez = await p.pagina('/puente');
+  await otraVez.hastaVer('#formReunion');
+  await pausa(2200);
+  assert.equal(await otraVez.locator('#recorrido').count(), 0, 'no vuelve a salir');
 }));
 
 test('conectar un dispositivo: un solo botón, con el QR y la dirección', { skip: skip || (!IP_PRIVADA && 'falta una IP privada') }, conPaginas({ privado: CON_CUENTA }, async p => {

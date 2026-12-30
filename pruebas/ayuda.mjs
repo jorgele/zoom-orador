@@ -107,7 +107,7 @@ export async function abrirPrograma({ privado = {}, env = {}, carpeta = carpetaN
 }
 
 export const CUENTA = { id: 'a1', nombre: 'Congregación Ejemplo', sdkKey: 'clave-publica', sdkSecret: 'clave-secreta' };
-export const CON_CUENTA = { 'config.json': { cuentas: [CUENTA], ultima: 'a1', recorridoVisto: true } };
+export const CON_CUENTA = { 'config.json': { cuentas: [CUENTA], ultima: 'a1', recorridoVisto: true, novedadVista: 99 } };
 export const gente = (cuantos, manos = 0) => Array.from({ length: cuantos }, (_, i) => (
   { id: i + 1, nombre: `Participante ${i + 1}`, mano: i < manos, manoDesde: i < manos ? i + 1 : null, reaccion: 0, mic: i % 2 ? 'cerrado' : 'abierto' }));
 

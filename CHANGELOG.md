@@ -21,7 +21,7 @@ Las descargas de cada versión están en [Releases](https://github.com/jorgele/z
   credenciales)**. Funciona igual que antes.
 - **Conectar un dispositivo**: un solo botón, que muestra en la misma ventana el código QR y la dirección para escribirla.
 - El **recorrido de bienvenida** ahora muestra en pantalla cada parte que explica, aunque todavía no haya una cuenta o una
-  reunión.
+  reunión. Al actualizar no vuelve a salir: si hay una función nueva importante, aparece solo su tarjeta, una única vez.
 - Arreglado: con una cuenta de Zoom, después de escribir un mensaje no se podía volver a conectar la reunión hasta recargar
   el panel (el selector de congregación quedaba vacío).
 - Si justo se corta la conexión al mandar un mensaje, el texto escrito ya no se pierde.

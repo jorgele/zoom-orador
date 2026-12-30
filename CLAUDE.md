@@ -150,6 +150,8 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
   cookie `zo_id` (la escribe la página, la renueva `renovarIdentidad()`), porque Safari borra localStorage a los ~7 días sin uso; no da acceso.
   El "modo experimental" / "app de Zoom" pasa a llamarse para el usuario "Conectarse a la reunión abierta (sin credenciales)" / "Reunión
   abierta": es el modo más usado. En el código sigue siendo `modo:'app'`, `.usarApp`, `ajustesApp`.
+  Recorrido al actualizar: no se repite. Una función nueva que valga la pena lleva `novedad` (número siguiente) y `tn` en su paso de `PASOS`:
+  a quien ya lo hizo le sale solo esa tarjeta, una vez (`config.novedadVista`), nunca con una reunión en curso. Usarlo con moderación.
 - Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`, `ZO_CONSOLA=1`, `SIN_BANDEJA=1`.
 
 ## Cómo probar (lecciones aprendidas)
@@ -158,7 +160,8 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
   una IP privada: en la nube, `unshare -n python3 pruebas/con-red.py npm test`. `empaquetado.test.mjs` arma el programa y simula PowerShell (Linux).
 - **`npm run en-vivo`** (`pruebas/en-vivo.mjs`, solo en la PC con Windows): prueba guiada con una reunión real y un celular. Arma el programa en
   una carpeta temporal (puertos 3001/3444, datos propios, sin accesos directos), da 20 pasos y detecta solo cuándo se cumple cada uno. Correrla en
-  segundo plano y seguir `salida.txt`; `node pruebas/en-vivo.mjs saltear|terminar`. La salida tiene nombres reales: no va al repo.
+  segundo plano y seguir `salida.txt`; `node pruebas/en-vivo.mjs listo|saltear|terminar` (`listo`: pasos que solo puede confirmar una persona).
+  `npm run en-vivo -- cambios`: la versión corta, con lo último que cambió (`CAMBIOS` en ese archivo: reescribirla en cada versión). La salida tiene nombres reales: no va al repo.
 - **Nunca probar desde `dist/`** (es la carpeta que usa el usuario): copiar `app.cjs`+`public` a una
   carpeta del scratchpad y usar puertos 3093/3493.
 - El servidor carga las páginas en memoria al arrancar: tras editar páginas, reiniciar el servidor de prueba.
