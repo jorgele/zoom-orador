@@ -21,6 +21,7 @@ Las descargas de cada versión están en [Releases](https://github.com/jorgele/z
   credenciales)**. Funciona igual que antes.
 - Arreglado: con una cuenta de Zoom, después de escribir un mensaje no se podía volver a conectar la reunión hasta recargar
   el panel (el selector de congregación quedaba vacío).
+- Si justo se corta la conexión al mandar un mensaje, el texto escrito ya no se pierde.
 - iPhone y iPad: el dispositivo sigue siendo reconocido aunque Safari borre los datos guardados por la página.
 - Un mensaje destacado muy largo ya no se corta en pantallas chicas: la letra se achica hasta que entra.
 

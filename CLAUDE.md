@@ -5,8 +5,15 @@ los participantes de una reunión de Zoom, con las manos levantadas arriba, más
 mensajes que manejan el **anfitrión** (puente) y los **asistentes**. Todo en español rioplatense.
 
 ## Arquitectura
-- `server.js` (Node 24, ESM; se empaqueta a `app.cjs` con esbuild). Única fuente de verdad del
-  estado (lista, cronómetro, mensaje, tamaños). Reparte el estado COMPLETO por WebSocket a todos.
+- `server.js` (Node 24, ESM; se empaqueta a `app.cjs` con esbuild): solo el arranque y el cierre. El programa está en
+  `servidor/`, un archivo por tema, y es la única fuente de verdad del estado (lista, cronómetro, mensaje, tamaños).
+  Reparte el estado COMPLETO por WebSocket a todos, cuando algo cambió.
+  - Base: `programa.js` (carpetas, versión, puertos, registro), `util.js`, `archivos.js` (JSON de `privado/`), `windows.js` (abrir
+    y frenar programas, PowerShell), `red.js` (IP), `certificados.js`, `paginas.js`.
+  - Estado: `zoom.js` (conexión, lista y reunión abierta), `pantalla.js` (cronómetro, mensaje, tamaños), `cuentas.js`, `dispositivos.js`.
+  - Entradas y salidas: `rutas.js` (HTTP), `websocket.js`, `conexiones.js`, `entrada.js` (leer lo que llega), `ordenes.js` (qué puede
+    pedir cada rol), `reparto.js` (qué recibe cada uno), `cambios.js` (avisar que algo cambió, sin importarse en círculo).
+  - Windows: `motor.js` (Edge oculto), `lector-zoom.js`, `bandeja.js`, `escritorio.js` (ventana y avisos), `actualizar.js`, `recuperar.js`.
   - HTTP `127.0.0.1:3000` → solo esta PC: `/puente`, `/motor`, `/info`, `/config`, `/firma`.
   - HTTPS `:3443` → red local, SOLO IPs privadas: `/` y `/asistente` (misma página `dispositivo.html`),
     `/certificado`, `/certificado.crt`, `/diag` (diagnóstico de los teléfonos → `registro.txt`).
@@ -15,6 +22,9 @@ mensajes que manejan el **anfitrión** (puente) y los **asistentes**. Todo en es
   `privado/motor-perfil-<puerto>`, lo vigila y lo reabre (reentra solo a la reunión pedida). Al cerrar
   el programa: primero ordena "salir" de la reunión y después mata Edge (evita "Panel orador" fantasma).
   Perfil se limpia en cada arranque salvo la caché web (SDK ~8 MB).
+- **`public/comun.js`**: lo que comparten el panel y los dispositivos (cronómetro, mensaje, tamaños, qué ve el orador, compartir). El
+  servidor lo inserta en la página, donde dice `<script src="comun.js"></script>`. Cada página pone su `enviar` (devuelve si
+  había conexión) y su `avisar`. Los botones repetidos van por atributo: `data-escala`/`data-que`, `data-solo`. Es ES2016.
 - **Puente** (`public/puente.html`): solo tablero (sin SDK). Se puede recargar/cerrar sin afectar nada.
 - **Dispositivos** (`public/dispositivo.html`): orador (solo ve) o asistente (cronómetro, mensajes,
   alerta, destacar, tamaños). El ROL lo asigna el anfitrión al aprobar y lo impone el servidor en cada
@@ -25,7 +35,7 @@ mensajes que manejan el **anfitrión** (puente) y los **asistentes**. Todo en es
   `privado/red.json` guarda la última IP: si cambia y hay aprobados, el panel avisa (`cambioIP`), porque
   localStorage es por origen (IP) y los dispositivos pierden su identidad.
 - `certificados.js`: autoridad propia (10 años) con **Name Constraints** (solo IPs privadas y localhost)
-  + certificado de servidor (800 días, se renueva si cambia la IP). `VERSION_CERT = 3` en server.js.
+  + certificado de servidor (800 días, se renueva si cambia la IP). `VERSION_CERT = 3`.
 
 ## Datos privados: `privado/`
 `config.json` (`{cuentas:[{id,nombre,sdkKey,sdkSecret,reunion,clave,nombreReunion}], ultima}`: una
@@ -77,7 +87,7 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
   (1 s de espera) en la cuenta en uso o la última; se aplican al conectar (crono solo si está en cero).
 - 1.3.1: `public/tutorial-zoom.html` (`/tutorial-zoom`, solo local): paso a paso para crear la app de Zoom;
   el panel lo abre con window.open en otra ventana (botón "¿Cómo consigo estos datos?"). Toda página nueva
-  va también en `PAGINAS` de build.mjs y en la precarga de server.js.
+  va también en `PAGINAS` de build.mjs y en `cargarPaginas()` de `servidor/paginas.js`.
 - 1.4.0 (ayuda en puente.html, script aparte al final): botones `.info` con `data-ayuda` (texto plano; la
   "i" va por CSS para no ensuciar el nombre accesible) abren `#burbuja`; recorrido `#recorrido` con pasos
   `{sel, t, p, o}` (`o` = texto si la sección no está a la vista; sin `o` y oculta → se saltea). Sale solo la
@@ -86,10 +96,10 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
   lee por UI Automation (RawViewWalker) la List "Lista de participantes…/Participants list" de la ventana
   `ConfMultiTabContentWndClass` de Zoom.exe cada 1 s → JSON por stdout. Cada ListItem: nombre = primer Text,
   estados en su Name ("Mano levantada", "silenciado"/"no silenciado", "(Anfitrión, yo)" → se excluye). Achicada a
-  la ventanita flotante (`ZPFloatVideoWndClass`) Zoom no expone nada. En server.js: `lectorApp`, `usarAppZoom()`,
-  `dejarAppZoom()`, `zoom.modo='app'`; mientras tanto se ignora al motor. Panel: botones `.usarApp`; funciona sin cuentas.
+  la ventanita flotante (`ZPFloatVideoWndClass`) Zoom no expone nada. En `servidor/zoom.js`: `lector`, `usarReunionAbierta()`,
+  `dejarReunionAbierta()`, `zoom.modo='app'`; mientras tanto se ignora al motor. Panel: botones `.usarApp`; funciona sin cuentas.
   Probado en reunión real (Zoom en español). Falta probar: Zoom en inglés y listas largas (¿filas virtualizadas?).
-- 1.5.1: si en modo app se deja de leer (estaba 'conectado'): recuadro rojo `#avisoApp` en el panel + `alertarApp()` →
+- 1.5.1: si en modo app se deja de leer (estaba 'conectado'): recuadro rojo `#avisoApp` en el panel + `alertarSinLeer()` →
   bandeja `alerta` (globo de advertencia + clase C# `Frente`: restaura y trae al frente la ventana "Zoom Orador…" con
   AttachThreadInput, o la hace parpadear) + abre el panel si no hay; repite el globo cada 60 s. SOLO en modo app.
   Ventana de Participantes desacoplada (`ZPlistPopupContainerWndClass`) se lee igual, incluso minimizada.
@@ -126,7 +136,7 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
 - 1.9.2 (robustez): todo JSON de `privado/` pasa por `archivos.js` (`leerJSON`/`guardarJSON`: nunca tira error, escribe
   aparte + fsync + rename, copia `.copia`, dañado → `.danado`; si no se pudo leer, no guarda encima). Lo que llega por red
   se lee SIEMPRE con `leerObjeto`/`leerRuta` (null si no sirve) y los pedidos HTTP van envueltos en `atender()`; toda
-  conexión WS tiene 'error' en `conVersion`; todo `spawn` necesita su 'error'. Con `--fondo`, `uncaughtException` →
+  conexión WS tiene 'error' en `servidor/websocket.js`; todo `spawn` necesita su 'error'. Con `--fondo`, `uncaughtException` →
   `reabrir()`: guarda `en-curso.json` (zoomDeseado, crono, mensaje, modo app), abre otra copia con `ZO_CAIDAS` (momentos) y
   esa lo retoma en `recuperar()`; máx. 3 en 5 min. Modo app: nombres repetidos se numeran (los que tienen mano primero).
 - 1.10.0 "Solo cronómetro": `soloCrono` compartido (orden `{tipo:'soloCrono',valor}`, puente y asistente; el orador no). No toca Zoom ni
@@ -134,12 +144,12 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
   `ajustarCrono()` ahí mide también el alto) y `.destacando` mientras está el cuadro del mensaje (reloj arriba, sin tapar);
   `achicarHastaEntrar()` para mensajes largos. Puente: `#modoPantalla`; con `soloCrono` y sin reunión esconde lo de Zoom salvo `pedirZoom`.
   Funciona sin cuentas: perfil de ajustes propio 'crono' (`config.ajustesCrono`, ver `PERFILES_PROPIOS`). En modo app no se alerta si se deja
-  de leer mientras no se ve la lista (`appSinLeer`): se alerta al volver a mostrarla.
+  de leer mientras no se ve la lista (`sinLeer`): se alerta al volver a mostrarla.
   Dispositivos: `a.visto` (última conexión, margen 1 h) en `dispositivos.json`; `olvidarViejos()` a los `DIAS_RECUERDO` (45) → pasa a
   `dispositivos-anteriores.json`. El panel muestra conectados; el resto en `#recordados`, plegado. El id del dispositivo se repite en la
   cookie `zo_id` (la escribe la página, la renueva `renovarIdentidad()`), porque Safari borra localStorage a los ~7 días sin uso; no da acceso.
   El "modo experimental" / "app de Zoom" pasa a llamarse para el usuario "Conectarse a la reunión abierta (sin credenciales)" / "Reunión
-  abierta": es el modo más usado. En el código sigue siendo `modo:'app'`, `usarAppZoom()`, `.usarApp`, `ajustesApp`.
+  abierta": es el modo más usado. En el código sigue siendo `modo:'app'`, `.usarApp`, `ajustesApp`.
 - Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`, `ZO_CONSOLA=1`, `SIN_BANDEJA=1`.
 
 ## Cómo probar (lecciones aprendidas)
@@ -151,7 +161,7 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
 - El servidor carga las páginas en memoria al arrancar: tras editar páginas, reiniciar el servidor de prueba.
 - Pruebas reales con Edge headless (`--ignore-certificate-errors --remote-debugging-port`) por CDP,
   un `--user-data-dir` distinto por "dispositivo". Arrancarlos con `about:blank` (si no, hay pendientes extra).
-- Páginas de dispositivos: sintaxis compatible ES2016 (verificar con acorn); polyfills en un script ES5 aparte.
+- Páginas de dispositivos y `comun.js`: sintaxis compatible ES2016 (verificar con acorn); polyfills en un script ES5 aparte.
 - A mano en Linux: `SIN_MOTOR=1 NO_ABRIR=1` y un WS a `/ws?rol=motor` (Origin localhost) que mande `zoomEstado` y `lista` (ver `pruebas/ayuda.mjs`).
 - Cerrar al final pestañas del navegador integrado: si queda una en `/puente` ocupa conexiones.
 

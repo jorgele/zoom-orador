@@ -32,7 +32,7 @@ export function reabrir(e) {
 
 // La copia nueva retoma lo que estaba en curso (una sola vez, y solo si fue recién)
 export function recuperar() {
-  let r = null;
+  let r;
   try { r = leerObjeto(fs.readFileSync(ARCHIVO, 'utf8')); } catch { return; }
   try { fs.rmSync(ARCHIVO, { force: true }); } catch { /* en uso */ }
   if (!r || !CAIDAS.length || !(Date.now() - r.momento < VENTANA_CAIDAS)) return;

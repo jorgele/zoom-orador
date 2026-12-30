@@ -143,16 +143,19 @@ git push origin main v1.2.0
 GitHub Actions (`.github/workflows/publicar.yml`) arma el programa y lo publica en Releases; los
 programas instalados lo ven en unas horas (o con *Buscar actualizaciones* al pie del puente).
 
-- `actualizar.js`: busca la última versión en GitHub, descarga `actualizacion.zip` (app.cjs,
+- `servidor/actualizar.js`: busca la última versión en GitHub, descarga `actualizacion.zip` (app.cjs,
   public/ y el lanzador; el `node.exe` no se toca), reemplaza los archivos y reinicia la ventana.
-  También crea los accesos directos. Variables para probar: `ZO_ACTUALIZACIONES` (otra dirección
-  en lugar de la API de GitHub) y `SIN_ACCESOS=1`. Con `npm start` no se busca nada.
-- `bandeja.js`: ícono junto al reloj (PowerShell oculto con Windows Forms, órdenes por texto),
-  ventana del panel (Edge `--app`) e ícono del programa (dibujado con System.Drawing → `.ico`).
+  Para probar: `ZO_ACTUALIZACIONES` (otra dirección en lugar de la API de GitHub). Con `npm start` no
+  se busca nada.
+- `servidor/bandeja.js`: ícono junto al reloj (PowerShell oculto con Windows Forms, órdenes por texto),
+  ventana del panel (Edge `--app`), accesos directos (`SIN_ACCESOS=1` para no crearlos) e ícono del
+  programa (dibujado con System.Drawing → `.ico`).
   El programa empaquetado se reabre a sí mismo con `--fondo` (sin consola). Para verlo en una
   ventana con sus mensajes: `ZO_CONSOLA=1`. Sin bandeja: `SIN_BANDEJA=1`.
 
-- `server.js`: servidor (firma JWT, páginas, WebSocket, HTTPS, cronómetro y mensajes).
+- `server.js`: arranque y cierre del programa. Lo demás está en `servidor/`, un archivo por tema: `zoom.js`
+  (conexión y lista), `pantalla.js` (cronómetro, mensaje y tamaños), `dispositivos.js`, `cuentas.js`,
+  `rutas.js` (HTTP y firma JWT), `websocket.js`, `ordenes.js` (qué puede pedir cada uno), etcétera.
 - `public/motor.html`: la ÚNICA página que habla con Zoom (Meeting SDK, vista componente, sin
   videos ni audio). El programa la abre en un **Edge oculto** (perfil en `motor-perfil/`), la vigila
   y la reabre si se cae; si había una reunión pedida, vuelve a entrar solo. Al cerrar la ventana
@@ -166,8 +169,9 @@ programas instalados lo ven en unas horas (o con *Buscar actualizaciones* al pie
   orador o de asistente según el rol que asignó el anfitrión (lo decide el servidor), y cambia
   de vista sin recargar. Se reconecta sola (latido cada 15 s, al volver a primer plano y al
   recuperar la red).
-- `archivos.js`: lee y guarda los JSON de `privado/` sin riesgo (escritura completa o nada, copia `.copia`; si uno
+- `servidor/archivos.js`: lee y guarda los JSON de `privado/` sin riesgo (escritura completa o nada, copia `.copia`; si uno
   está dañado se recupera de la copia y queda aparte como `.danado`).
+- `public/comun.js`: lo que comparten el panel y los dispositivos; el servidor lo inserta en cada página.
 - `registro.txt`: registro de conexiones y diagnóstico de los dispositivos. Al arrancar, el anterior pasa a
   `registro-anterior.txt`.
 - Un error inesperado en segundo plano queda en el registro y el programa se reabre solo, retomando la reunión, el

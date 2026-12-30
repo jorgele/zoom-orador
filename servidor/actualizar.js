@@ -54,7 +54,7 @@ async function instalar(url) {
   await ejecutar(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', zip, '-C', destino]);
 
   // Comprobar que esté todo antes de tocar nada
-  const necesarios = ['app.cjs', 'Iniciar Zoom Orador.cmd', 'public/dispositivo.html', 'public/puente.html', 'public/motor.html', 'public/certificado.html'];
+  const necesarios = ['app.cjs', 'Iniciar Zoom Orador.cmd', 'public/comun.js', 'public/dispositivo.html', 'public/puente.html', 'public/motor.html', 'public/certificado.html'];
   for (const f of necesarios) if (!fs.existsSync(path.join(destino, f))) throw new Error(`La actualización está incompleta (falta ${f})`);
 
   // Copiar: primero a un archivo ".nuevo" y después renombrar (si se corta a mitad, no queda un archivo roto)

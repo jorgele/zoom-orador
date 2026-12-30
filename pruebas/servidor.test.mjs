@@ -111,6 +111,12 @@ test('reunión con cuenta de Zoom: conectar, lista y desconectar', conPrograma({
   assert.deepEqual([orador.estado.participantes[1].id, orador.estado.participantes[1].nombre.length, orador.estado.participantes[1].mic], [0, 120, 'sin']);
   assert.equal(orador.estado.participantes[2].nombre, '(sin nombre)');
 
+  // El motor repite la lista por las dudas: a las pantallas se les manda solo si cambió
+  const antes = orador.recibidos.length, igual = gente(5, 1);
+  for (const participantes of [igual, igual, igual, gente(6, 1)]) motor.mandar({ tipo: 'lista', conectado: true, participantes });
+  await hasta(() => orador.estado.participantes.length === 6, 'la lista cambiada');
+  assert.deepEqual(orador.recibidos.slice(antes).filter(m => m.tipo === 'estado').map(m => m.participantes.length), [5, 6]);
+
   // Si el motor se cae y vuelve, entra solo a la misma reunión
   motor.close();
   await hasta(() => panel.estado.zoom.estado === 'esperando' && !orador.estado.conectado, 'que se note la caída del motor');
@@ -201,7 +207,9 @@ test('páginas y direcciones locales', conPrograma({}, async p => {
   for (const ruta of ['/', '/asistente', '/puente', '/motor', '/tutorial-zoom']) {
     const r = await p.pedir(ruta);
     assert.deepEqual([ruta, r.status, r.headers.get('content-type'), r.headers.get('x-frame-options'), r.headers.get('cache-control')], [ruta, 200, 'text/html; charset=utf-8', 'DENY', 'no-store']);
-    assert.match(await r.text(), /<\/html>\s*$/);
+    const texto = await r.text();
+    assert.match(texto, /<\/html>\s*$/);
+    assert.ok(!texto.includes('comun.js"'), `${ruta}: lo que comparten las páginas va adentro, en un solo pedido`);
   }
   for (const ruta of ['/no-existe', '/config', '/icono.png', '/certificado']) assert.equal((await p.pedir(ruta)).status, 404, ruta);
   assert.deepEqual(await (await p.pedir('/recorrido')).json(), { visto: false });
