@@ -6,12 +6,15 @@
 import crypto from 'node:crypto';
 import os from 'node:os';
 import * as x509 from '@peculiar/x509';
+import { enPrivado, registro } from './programa.js';
+import { leerJSON, guardarJSON } from './archivos.js';
+import { enDias } from './util.js';
+import { ipsLocales } from './red.js';
 
 const { subtle } = crypto.webcrypto;
 x509.cryptoProvider.set(crypto.webcrypto);
 
 const ALG = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256', publicExponent: new Uint8Array([1, 0, 1]), modulusLength: 2048 };
-const enDias = d => { const f = new Date(); f.setDate(f.getDate() + d); return f; };
 const serie = () => '01' + crypto.randomBytes(15).toString('hex'); // positivo, 16 bytes
 // Vale desde ayer: así no falla si el reloj del dispositivo va un poco atrasado
 const desde = () => enDias(-1);
@@ -44,7 +47,7 @@ function restriccionDeNombres() {
   return new x509.Extension('2.5.29.30', true, valor);
 }
 
-export async function crearAutoridad() {
+async function crearAutoridad() {
   const claves = await subtle.generateKey(ALG, true, ['sign', 'verify']);
   const vence = enDias(3650);
   const cert = await x509.X509CertificateGenerator.createSelfSigned({
@@ -62,7 +65,7 @@ export async function crearAutoridad() {
   return { cert: cert.toString('pem'), key: await clavePem(claves.privateKey), vence: vence.toISOString() };
 }
 
-export async function crearCertServidor(ca, ips) {
+async function crearCertServidor(ca, ips) {
   const caCert = new x509.X509Certificate(ca.cert);
   const caClave = await importarClave(ca.key);
   const claves = await subtle.generateKey(ALG, true, ['sign', 'verify']);
@@ -86,4 +89,33 @@ export async function crearCertServidor(ca, ips) {
     ],
   });
   return { ips, cert: cert.toString('pem'), key: await clavePem(claves.privateKey), vence: vence.toISOString() };
+}
+
+// ---- El certificado de esta PC: el guardado, o uno nuevo si hace falta ----
+const VERSION_CERT = 3; // subir si cambia la forma de generar los certificados (3: autoridad restringida a la red privada)
+const vigente = c => c && new Date(c.vence) > enDias(30);
+
+export let certificado; // { key, cert, autoridad, huella }
+export async function cargarCertificado() {
+  const archivo = enPrivado('certificado.json');
+  const ips = ipsLocales();
+  let datos = leerJSON(archivo, registro) || {}; // {}: se crea
+  let cambio = false;
+  if (datos.version !== VERSION_CERT || !vigente(datos.ca)) {
+    datos = { version: VERSION_CERT, ca: await crearAutoridad() };
+    cambio = true;
+  }
+  if (!vigente(datos.servidor) || !ips.every(ip => datos.servidor.ips.includes(ip))) {
+    datos.servidor = await crearCertServidor(datos.ca, ips);
+    cambio = true;
+  }
+  if (cambio) guardarJSON(archivo, datos, registro);
+
+  certificado = {
+    key: datos.servidor.key,
+    cert: datos.servidor.cert.trim() + '\n' + datos.ca.cert.trim() + '\n', // servidor + autoridad
+    autoridad: datos.ca.cert,
+    // Huella SHA-256 de la autoridad: la misma que muestra el dispositivo al instalarla
+    huella: new crypto.X509Certificate(datos.ca.cert).fingerprint256,
+  };
 }

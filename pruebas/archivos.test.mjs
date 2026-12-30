@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { leerJSON, guardarJSON } from '../archivos.js';
+import { leerJSON, guardarJSON } from '../servidor/archivos.js';
 import { carpetaNueva } from './ayuda.mjs';
 
 test('guardar, y recuperar un archivo dañado de su copia', () => {

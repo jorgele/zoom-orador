@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "@peculiar/x509": "^1.14.3",
-    "@zoom/meetingsdk": "6.10.5",
     "qrcode": "^1.5.4",
     "ws": "^8.18.0"
   },

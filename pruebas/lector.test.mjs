@@ -1,7 +1,7 @@
 // Cómo se interpreta cada fila de la lista de participantes de la app de Zoom (español e inglés).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { interpretarFila } from '../lector-zoom.js';
+import { interpretarFila } from '../servidor/lector-zoom.js';
 
 const leer = (n, resto) => { const { nombre, mano, mic, yo, seccion } = interpretarFila({ n, c: n + resto }); return { nombre, mano, mic, yo, seccion }; };
 const persona = (nombre, mas = {}) => ({ nombre, mano: false, mic: 'sin', yo: false, seccion: null, ...mas });

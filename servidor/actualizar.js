@@ -1,4 +1,4 @@
-// Actualizaciones automáticas desde GitHub y accesos directos de Windows.
+// Actualizaciones automáticas desde GitHub.
 //
 // Cada versión publicada en https://github.com/jorgele/zoom-orador/releases trae dos archivos:
 //   - ZoomOrador.zip     → el programa completo, para instalarlo por primera vez.
@@ -7,14 +7,19 @@
 // La carpeta privado/ (cuentas, certificado, dispositivos) nunca se toca.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { CARPETA, EMPAQUETADO, EN_FONDO, LANZADOR, VERSION_APP, empezarCierre, enPrivado, registro } from './programa.js';
+import { avisarPuente } from './cambios.js';
+import { soltarPuertos } from './conexiones.js';
+import { cerrarMotor } from './motor.js';
+import { hayReunion } from './zoom.js';
+import { abrirEnFondo, ejecutar } from './windows.js';
 
-export const REPO = 'jorgele/zoom-orador';
 // ZO_ACTUALIZACIONES: otra dirección, solo para probar el actualizador
-const API = process.env.ZO_ACTUALIZACIONES || `https://api.github.com/repos/${REPO}/releases/latest`;
+const API = process.env.ZO_ACTUALIZACIONES || 'https://api.github.com/repos/jorgele/zoom-orador/releases/latest';
 
 // "1.10.2" > "1.9.0"
-export function esMasNueva(nueva, actual) {
+function esMasNueva(nueva, actual) {
   const a = String(nueva).replace(/^v/, '').split('.').map(Number);
   const b = String(actual).replace(/^v/, '').split('.').map(Number);
   for (let i = 0; i < 3; i++) {
@@ -23,15 +28,8 @@ export function esMasNueva(nueva, actual) {
   return false;
 }
 
-// Sin PSModulePath heredado: si el programa se abrió desde PowerShell 7, Windows PowerShell
-// buscaría sus módulos en las carpetas de la 7 y fallaría.
-const entorno = () => { const e = { ...process.env }; delete e.PSModulePath; return e; };
-const ejecutar = (archivo, args) => new Promise((ok, mal) =>
-  execFile(archivo, args, { windowsHide: true, timeout: 120000, env: entorno() }, (e, salida) => (e ? mal(e) : ok(String(salida || '')))));
-const comillas = t => `'${String(t).replace(/'/g, "''")}'`; // texto literal para PowerShell
-
 // Última versión publicada: { version, notas, url } o null si no hay o no hay internet
-export async function buscarVersion() {
+async function buscarVersion() {
   const r = await fetch(API, { headers: { 'User-Agent': 'zoom-orador', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15000) });
   if (r.status === 404) return null; // todavía no hay versiones publicadas
   if (!r.ok) throw new Error(`GitHub respondió ${r.status}`);
@@ -42,8 +40,8 @@ export async function buscarVersion() {
 }
 
 // Descarga y reemplaza los archivos del programa. Devuelve cuando todo quedó copiado.
-export async function instalar(url, carpeta, privado) {
-  const temp = path.join(privado, 'actualizacion');
+async function instalar(url) {
+  const temp = enPrivado('actualizacion');
   fs.rmSync(temp, { recursive: true, force: true });
   fs.mkdirSync(temp, { recursive: true });
   const r = await fetch(url, { headers: { 'User-Agent': 'zoom-orador' }, signal: AbortSignal.timeout(120000) });
@@ -61,7 +59,7 @@ export async function instalar(url, carpeta, privado) {
 
   // Copiar: primero a un archivo ".nuevo" y después renombrar (si se corta a mitad, no queda un archivo roto)
   const copiar = rel => {
-    const final = path.join(carpeta, rel);
+    const final = path.join(CARPETA, rel);
     fs.mkdirSync(path.dirname(final), { recursive: true });
     fs.copyFileSync(path.join(destino, rel), final + '.nuevo');
     fs.renameSync(final + '.nuevo', final);
@@ -74,16 +72,12 @@ export async function instalar(url, carpeta, privado) {
 
 // Cierra esta ventana y abre el programa de nuevo (ya actualizado).
 // La ventana negra es un "cmd" que ejecuta node.exe: se cierra ese cmd y se abre uno nuevo.
-export async function reiniciar(carpeta, lanzadorNuevo, enFondo = false) {
-  const lanzador = path.join(carpeta, 'Iniciar Zoom Orador.cmd');
+async function reiniciar(lanzadorNuevo) {
   // Desde la versión 1.2.0 el programa corre en segundo plano (sin ventana): se abre la copia
   // nueva directamente, también en segundo plano.
-  if (enFondo) {
-    if (lanzadorNuevo) { try { fs.copyFileSync(lanzadorNuevo, lanzador); } catch { /* queda el anterior */ } }
-    const nuevo = spawn(process.execPath, [path.join(carpeta, 'app.cjs'), '--fondo'],
-      { detached: true, stdio: 'ignore', windowsHide: true, cwd: carpeta, env: { ...entorno(), ZO_REINICIO: '1' } });
-    nuevo.unref();
-    return new Promise(ok => { nuevo.on('spawn', () => setTimeout(ok, 300)); nuevo.on('error', ok); });
+  if (EN_FONDO) {
+    cambiarLanzador(lanzadorNuevo);
+    return abrirEnFondo({ ZO_REINICIO: '1' }).then(() => pausa(300), () => { /* no se pudo */ });
   }
   let padre = '';
   try {
@@ -92,40 +86,65 @@ export async function reiniciar(carpeta, lanzadorNuevo, enFondo = false) {
   } catch { /* no se sabe */ }
   // Cerrar el cmd viejo ANTES de cambiar su archivo (cmd lee el .cmd mientras lo ejecuta)
   if (padre === 'cmd.exe') { try { await ejecutar('taskkill', ['/PID', String(process.ppid), '/F']); } catch { /* ya cerrado */ } }
-  if (lanzadorNuevo) { try { fs.copyFileSync(lanzadorNuevo, lanzador); } catch { /* queda el anterior */ } }
+  cambiarLanzador(lanzadorNuevo);
   // ZO_REINICIO: el programa nuevo no abre otra pestaña del puente si la que estaba abierta se reconecta
   // (línea de comandos armada a mano: cmd necesita las comillas tal cual). Sin esperar a que
   // termine y sin compartir la salida: la ventana nueva sigue abierta mientras se usa el programa.
-  const hijo = spawn('cmd.exe', ['/d', '/s', '/c', `"start "Zoom Orador" "${lanzador}""`],
-    { windowsVerbatimArguments: true, stdio: 'ignore', detached: true, env: { ...entorno(), ZO_REINICIO: '1' } });
+  const hijo = spawn('cmd.exe', ['/d', '/s', '/c', `"start "Zoom Orador" "${LANZADOR}""`],
+    { windowsVerbatimArguments: true, stdio: 'ignore', detached: true, env: { ...process.env, ZO_REINICIO: '1' } });
   hijo.unref();
   await new Promise(ok => { hijo.on('spawn', () => setTimeout(ok, 300)); hijo.on('error', ok); });
 }
+function cambiarLanzador(nuevo) { try { fs.copyFileSync(nuevo, LANZADOR); } catch { /* queda el anterior */ } }
+const pausa = ms => new Promise(ok => { setTimeout(ok, ms); });
 
-// Accesos directos "Zoom Orador" en el escritorio y en el menú Inicio (una vez, o si se movió la carpeta)
-export async function crearAccesos(carpeta, privado) {
-  const marca = path.join(privado, 'accesos.txt');
-  const lanzador = path.join(carpeta, 'Iniciar Zoom Orador.cmd');
-  const icono = path.join(carpeta, 'zoom-orador.ico');
-  const node = path.join(carpeta, 'node.exe');
-  const app = path.join(carpeta, 'app.cjs');
-  const firma = `${lanzador}|2`; // "|2": accesos de la versión 1.2.0 (ícono propio, sin ventana)
-  try { if (fs.readFileSync(marca, 'utf8') === firma) return false; } catch { /* no estaban */ }
-  if (!fs.existsSync(node) || !fs.existsSync(app)) return false;
-  await ejecutar('powershell.exe', ['-NoProfile', '-Command', [
-    '$s = New-Object -ComObject WScript.Shell',
-    "foreach ($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {",
-    "  $l = $s.CreateShortcut((Join-Path $d 'Zoom Orador.lnk'))",
-    // node.exe directo y minimizado: el programa enseguida pasa a segundo plano
-    `  $l.TargetPath = ${comillas(node)}`,
-    `  $l.Arguments = ${comillas('"' + app + '"')}`,
-    '  $l.WindowStyle = 7',
-    `  $l.WorkingDirectory = ${comillas(carpeta)}`,
-    fs.existsSync(icono) ? `  $l.IconLocation = ${comillas(icono)}` : '',
-    "  $l.Description = 'Zoom Orador'",
-    '  $l.Save()',
-    '}',
-  ].join('\n')]);
-  fs.writeFileSync(marca, firma);
-  return true;
+// ---- Lo que ve y ordena el panel ----
+// estado: '' | 'buscando' | 'descargando' | 'reiniciando' | 'error'
+export const actualizacion = { actual: VERSION_APP, empaquetado: EMPAQUETADO, nueva: '', notas: '', url: '', estado: '', detalle: '', revisado: 0 };
+function informar(cambio) {
+  Object.assign(actualizacion, cambio);
+  avisarPuente();
+}
+
+// Buscar versiones nuevas al arrancar y cada 6 horas
+export function empezarABuscar() {
+  if (!EMPAQUETADO) return;
+  setTimeout(buscarActualizacion, 10000);
+  setInterval(buscarActualizacion, 6 * 3600000);
+}
+export async function buscarActualizacion() {
+  if (!EMPAQUETADO || ['buscando', 'descargando', 'reiniciando'].includes(actualizacion.estado)) return;
+  informar({ estado: 'buscando', detalle: '' });
+  let resultado;
+  try {
+    const v = await buscarVersion();
+    const hay = v && esMasNueva(v.version, VERSION_APP);
+    resultado = { nueva: hay ? v.version : '', notas: hay ? v.notas : '', url: hay ? v.url : '', estado: '' };
+    if (hay) registro(`Hay una versión nueva del programa: ${v.version}`);
+  } catch (e) {
+    resultado = { estado: 'error', detalle: `No se pudo buscar actualizaciones (${e.message})` };
+  }
+  informar({ ...resultado, revisado: Date.now() });
+}
+export async function actualizarPrograma() {
+  if (!EMPAQUETADO || !actualizacion.url || ['descargando', 'reiniciando'].includes(actualizacion.estado)) return;
+  if (hayReunion()) return informar({ estado: 'error', detalle: 'Primero salí de la reunión: al actualizar, el programa se reinicia.' });
+  informar({ estado: 'descargando', detalle: '' });
+  registro(`Actualizando a la versión ${actualizacion.nueva}…`);
+  let lanzadorNuevo;
+  try {
+    lanzadorNuevo = await instalar(actualizacion.url);
+  } catch (e) {
+    registro(`No se pudo actualizar: ${e.message}`);
+    return informar({ estado: 'error', detalle: `No se pudo actualizar: ${e.message}` });
+  }
+  informar({ estado: 'reiniciando' });
+  registro('Actualización instalada: reiniciando el programa');
+  // Cerrar todo lo de esta versión (motor, conexiones y puertos) y abrir la nueva
+  empezarCierre();
+  cerrarMotor();
+  await pausa(500);
+  soltarPuertos();
+  await reiniciar(lanzadorNuevo);
+  process.exit(0);
 }

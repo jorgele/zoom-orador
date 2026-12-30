@@ -7,7 +7,8 @@
 // Depende de cómo Zoom describe cada fila (en español o en inglés). Ejemplo real (Zoom 6.x):
 //   "Familia Ejemplo,(Invitado), Audio de la computadora silenciado,Vídeo desactivado,Mano levantada, Press tab for more options"
 
-import { spawn } from 'node:child_process';
+import { conversarConScript } from './windows.js';
+import { leerObjeto } from './util.js';
 
 const CSHARP = String.raw`
 using System; using System.Text; using System.Diagnostics; using System.Threading;
@@ -125,67 +126,59 @@ export function interpretarFila({ n, c }) {
 // Id numérico estable a partir del nombre (las pantallas lo usan para identificar filas)
 const idDe = t => { let h = 0; for (const ch of t) h = (h * 31 + ch.codePointAt(0)) >>> 0; return h; };
 
-// Arranca el lector. alLeer({ estado, participantes }) se llama solo cuando algo cambia.
+// Personas de la reunión, a partir de las filas de la lista (sin esta PC ni la sala de espera)
+function personasDe(filas) {
+  const personas = [];
+  let enEspera = false; // las filas debajo de "Sala de espera (n)" todavía no entraron a la reunión
+  for (const fila of filas) {
+    const p = interpretarFila(fila);
+    if (p.seccion) enEspera = p.seccion === 'espera';
+    else if (!enEspera && p.nombre && !p.yo) personas.push(p); // "yo" = esta PC
+  }
+  return personas;
+}
+
+// Arranca el lector. alLeer({ estado, detalle, participantes }) se llama solo cuando algo cambia.
 // estado: 'ok' | 'sinZoom' | 'sinReunion' | 'flotante' | 'sinPanel' | 'error'
-export function iniciarLector({ alLeer, registro, entorno }) {
+export function iniciarLector({ alLeer, registro }) {
   let proceso = null, detenido = false, reintentos = 0, anterior = '';
   const manoDesde = new Map(); // nombre (y número, si se repite) → momento en que levantó la mano (para el orden de llegada)
 
+  // Puede haber varios con el mismo nombre (dos "iPhone"). Zoom no da otra cosa para distinguirlos:
+  // se numeran, primero los que tienen la mano levantada, así la segunda mano cuenta como nueva
+  function numerar(personas) {
+    const ahora = Date.now(), repetidos = new Map(); // nombre → cuántos van
+    return [...personas.filter(p => p.mano), ...personas.filter(p => !p.mano)].map(({ nombre, mano, mic }) => {
+      const van = (repetidos.get(nombre) || 0) + 1;
+      repetidos.set(nombre, van);
+      const clave = van === 1 ? nombre : `${nombre}\n${van}`; // salto de línea: ningún nombre lo tiene
+      if (!mano) manoDesde.delete(clave);
+      else if (!manoDesde.has(clave)) manoDesde.set(clave, ahora);
+      return { id: idDe(clave), nombre, mano, manoDesde: manoDesde.get(clave) || null, reaccion: 0, mic };
+    });
+  }
   function procesar(linea) {
-    let d;
-    try { d = JSON.parse(linea); } catch { return; }
+    const d = leerObjeto(linea);
+    if (!d) return;
     reintentos = 0;
-    let participantes = [];
-    if (d.estado === 'ok') {
-      const ahora = Date.now();
-      const personas = [];
-      let enEspera = false; // las filas debajo de "Sala de espera (n)" todavía no entraron a la reunión
-      for (const fila of d.filas || []) {
-        const p = interpretarFila(fila);
-        if (p.seccion) { enEspera = p.seccion === 'espera'; continue; }
-        if (enEspera || !p.nombre || p.yo) continue; // "yo" = esta PC
-        personas.push(p);
-      }
-      // Puede haber varios con el mismo nombre (dos "iPhone"). Zoom no da otra cosa para distinguirlos:
-      // se numeran, primero los que tienen la mano levantada, así la segunda mano cuenta como nueva
-      const repetidos = new Map(); // nombre → cuántos van
-      for (const p of [...personas.filter(x => x.mano), ...personas.filter(x => !x.mano)]) {
-        const van = (repetidos.get(p.nombre) || 0) + 1;
-        repetidos.set(p.nombre, van);
-        const clave = van === 1 ? p.nombre : `${p.nombre}\n${van}`; // salto de línea: ningún nombre lo tiene
-        if (p.mano && !manoDesde.has(clave)) manoDesde.set(clave, ahora);
-        if (!p.mano) manoDesde.delete(clave);
-        participantes.push({ id: idDe(clave), nombre: p.nombre, mano: p.mano, manoDesde: manoDesde.get(clave) || null, reaccion: 0, mic: p.mic });
-      }
-    }
-    const texto = JSON.stringify([d.estado, d.detalle || '', participantes]);
+    const lectura = { estado: d.estado, detalle: d.detalle || '', participantes: d.estado === 'ok' ? numerar(personasDe(d.filas || [])) : [] };
+    const texto = JSON.stringify(lectura);
     if (texto === anterior) return;
     anterior = texto;
-    alLeer({ estado: d.estado, detalle: d.detalle || '', participantes });
+    alLeer(lectura);
   }
-
   function arrancar() {
     if (detenido) return;
-    proceso = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(SCRIPT, 'utf16le').toString('base64')],
-      { windowsHide: true, env: entorno, stdio: ['pipe', 'pipe', 'pipe'] });
-    let resto = '', errores = '';
-    proceso.stdin.on('error', () => { /* ya cerrado */ });
-    proceso.stdout.setEncoding('utf8');
-    proceso.stdout.on('data', d => {
-      resto += d;
-      let i;
-      while ((i = resto.indexOf('\n')) >= 0) { procesar(resto.slice(0, i).trim()); resto = resto.slice(i + 1); }
+    proceso = conversarConScript(SCRIPT, {
+      alLinea: procesar,
+      alTerminar(codigo, errores) {
+        proceso = null;
+        if (detenido) return;
+        registro(`El lector de la app de Zoom se cerró (código ${codigo})${errores ? ': ' + errores.trim().split('\n')[0] : ''}`);
+        if (++reintentos > 5) alLeer({ estado: 'error', detalle: 'el lector se cerró varias veces', participantes: [] });
+        else setTimeout(arrancar, 2000);
+      },
     });
-    proceso.stderr.on('data', d => { errores = (errores + d).slice(-500); });
-    const alTerminar = codigo => {
-      proceso = null;
-      if (detenido) return;
-      registro(`El lector de la app de Zoom se cerró (código ${codigo})${errores ? ': ' + errores.trim().split('\n')[0] : ''}`);
-      if (++reintentos > 5) { alLeer({ estado: 'error', detalle: 'el lector se cerró varias veces', participantes: [] }); return; }
-      setTimeout(arrancar, 2000);
-    };
-    proceso.on('exit', alTerminar);
-    proceso.on('error', e => { if (proceso && !proceso.pid) { errores = e.message; alTerminar('no se pudo abrir'); } });
   }
   arrancar();
   return {

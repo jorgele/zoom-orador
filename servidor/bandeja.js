@@ -10,12 +10,9 @@
 //    y .png (ícono de la ventana del panel).
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, execFile } from 'node:child_process';
-
-// Sin PSModulePath heredado (ver actualizar.js)
-const entorno = () => { const e = { ...process.env }; delete e.PSModulePath; return e; };
-const codificar = script => Buffer.from(script, 'utf16le').toString('base64'); // para -EncodedCommand
-const POWERSHELL = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass'];
+import { spawn } from 'node:child_process';
+import { CARPETA, LANZADOR, enPrivado } from './programa.js';
+import { comillas, conversarConScript, ejecutar, ejecutarScript } from './windows.js';
 
 // Dibujo del ícono: cuadrado azul redondeado con una lista; el primer renglón con un punto amarillo
 // (la mano levantada que sube arriba de todo).
@@ -43,21 +40,15 @@ function Dibujar([int]$t) {
 }
 `;
 
-const ejecutar = (args, entrada) => new Promise((ok, mal) => {
-  const p = execFile('powershell.exe', args, { windowsHide: true, timeout: 60000, env: entorno(), maxBuffer: 8 * 1024 * 1024 },
-    (e, salida) => (e ? mal(e) : ok(String(salida || ''))));
-  if (entrada) p.stdin.end(entrada);
-});
-
 // Crea zoom-orador.ico en la carpeta del programa y devuelve el PNG grande (para la ventana)
 export async function crearIcono(carpeta) {
   const tamaños = [16, 24, 32, 48, 64, 256];
-  const salida = await ejecutar([...POWERSHELL, '-EncodedCommand', codificar(DIBUJO + `
+  const salida = await ejecutarScript(DIBUJO + `
 foreach ($t in @(${tamaños.join(',')})) {
   $m = New-Object System.IO.MemoryStream
   (Dibujar $t).Save($m, [System.Drawing.Imaging.ImageFormat]::Png)
   [Console]::Out.WriteLine([Convert]::ToBase64String($m.ToArray()))
-}`)]);
+}`, { maxBuffer: 8 * 1024 * 1024 });
   const pngs = salida.trim().split(/\s+/).map(b => Buffer.from(b, 'base64'));
   if (pngs.length !== tamaños.length) throw new Error('no se pudo dibujar el ícono');
   // Formato .ico con imágenes PNG adentro (Windows Vista en adelante)
@@ -256,37 +247,29 @@ $reloj.Start()
 // Windows), se vuelve a abrir. Devuelve { enviar(linea), cerrar() }.
 // relanzar: comando que abre el programa (para el ancla de la barra de tareas); icono: ruta del .ico
 export function iniciarBandeja({ alAbrir, alSalir, registro, relanzar = '', icono = '' }) {
-  let proceso = null, cerrada = false, ultimo = {}, reintentos = 0;
-  const lanzar = () => {
-    proceso = spawn('powershell.exe', [...POWERSHELL, '-STA', '-WindowStyle', 'Hidden', '-EncodedCommand', codificar(BANDEJA)],
-      { windowsHide: true, env: { ...entorno(), ZO_RELANZAR: relanzar, ZO_ICONO: icono ? icono + ',0' : '' }, stdio: ['pipe', 'pipe', 'pipe'] });
-    proceso.stdin.on('error', () => { /* ya cerrada */ });
-    let resto = '';
-    proceso.stdout.on('data', d => {
-      resto += d.toString('utf8');
-      let i;
-      while ((i = resto.indexOf('\n')) >= 0) {
-        const linea = resto.slice(0, i).trim(); resto = resto.slice(i + 1);
-        if (linea === 'abrir') alAbrir();
-        if (linea === 'salir') alSalir();
-      }
-    });
-    let errores = '';
-    proceso.stderr.on('data', d => { errores = (errores + d).slice(-500); });
-    const alTerminar = codigo => {
-      proceso = null;
-      if (cerrada) return;
-      registro(`El ícono de la bandeja se cerró (código ${codigo}${errores ? ': ' + errores.replace(/\s+/g, ' ').trim() : ''})`);
-      if (++reintentos <= 5) setTimeout(() => { lanzar(); for (const l of Object.values(ultimo)) enviar(l); }, 3000);
-    };
-    proceso.on('exit', alTerminar);
-    proceso.on('error', e => { if (proceso && !proceso.pid) { errores = e.message; alTerminar('no se pudo abrir'); } });
-  };
+  let proceso = null, cerrada = false, reintentos = 0;
+  const ultimo = {}; // lo que muestra: se repite si la bandeja se reinicia
   const enviar = linea => {
     const limpia = String(linea).replace(/[\r\n]+/g, ' ');
-    const clave = limpia.split(' ')[0];
-    if (['estado', 'reunion'].includes(clave)) ultimo[clave] = limpia; // se repiten si la bandeja se reinicia
+    const orden = limpia.split(' ')[0];
+    if (['estado', 'reunion'].includes(orden)) ultimo[orden] = limpia;
     if (proceso && proceso.stdin.writable) proceso.stdin.write(limpia + '\n', 'utf8');
+  };
+  const lanzar = () => {
+    proceso = conversarConScript(BANDEJA, {
+      extra: ['-STA', '-WindowStyle', 'Hidden'],
+      env: { ZO_RELANZAR: relanzar, ZO_ICONO: icono ? icono + ',0' : '' },
+      alLinea(linea) {
+        if (linea === 'abrir') alAbrir();
+        if (linea === 'salir') alSalir();
+      },
+      alTerminar(codigo, errores) {
+        proceso = null;
+        if (cerrada) return;
+        registro(`El ícono de la bandeja se cerró (código ${codigo}${errores ? ': ' + errores.replace(/\s+/g, ' ').trim() : ''})`);
+        if (++reintentos <= 5) setTimeout(() => { lanzar(); Object.values(ultimo).forEach(enviar); }, 3000);
+      },
+    });
   };
   lanzar();
   return { enviar, cerrar: () => { cerrada = true; enviar('salir'); } };
@@ -299,4 +282,30 @@ export function abrirVentana(navegador, url, perfil) {
     '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-extensions',
     '--disable-features=Translate,msEdgeSidebarV2,EdgeCollections',
   ], { stdio: 'ignore', detached: true });
+}
+
+// Accesos directos "Zoom Orador" en el escritorio y en el menú Inicio (una vez, o si se movió la carpeta)
+// Devuelve true si los creó.
+export async function crearAccesos() {
+  const marca = enPrivado('accesos.txt');
+  const [icono, node, app] = ['zoom-orador.ico', 'node.exe', 'app.cjs'].map(f => path.join(CARPETA, f));
+  const firma = `${LANZADOR}|2`; // "|2": accesos de la versión 1.2.0 (ícono propio, sin ventana)
+  try { if (fs.readFileSync(marca, 'utf8') === firma) return false; } catch { /* no estaban */ }
+  if (!fs.existsSync(node) || !fs.existsSync(app)) return false;
+  await ejecutar('powershell.exe', ['-NoProfile', '-Command', [
+    '$s = New-Object -ComObject WScript.Shell',
+    "foreach ($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {",
+    "  $l = $s.CreateShortcut((Join-Path $d 'Zoom Orador.lnk'))",
+    // node.exe directo y minimizado: el programa enseguida pasa a segundo plano
+    `  $l.TargetPath = ${comillas(node)}`,
+    `  $l.Arguments = ${comillas('"' + app + '"')}`,
+    '  $l.WindowStyle = 7',
+    `  $l.WorkingDirectory = ${comillas(CARPETA)}`,
+    fs.existsSync(icono) ? `  $l.IconLocation = ${comillas(icono)}` : '',
+    "  $l.Description = 'Zoom Orador'",
+    '  $l.Save()',
+    '}',
+  ].join('\n')]);
+  fs.writeFileSync(marca, firma);
+  return true;
 }
