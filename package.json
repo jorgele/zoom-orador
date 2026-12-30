@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
+    "test": "node --test \"pruebas/*.test.mjs\"",
     "build": "node build.mjs",
     "build:zip": "node build.mjs --zip"
   },

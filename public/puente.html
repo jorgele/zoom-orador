@@ -275,7 +275,7 @@
     <form class="tarjeta" id="formMensaje">
       <h2>Mensaje al orador<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Un texto corto (hasta 128 letras) que el orador ve abajo de la lista. Al enviarlo aparece en grande 10 segundos. “Destacar de nuevo” lo vuelve a mostrar en grande; “Llamar la atención” hace destellar en rojo la pantalla del orador."></button></h2>
       <input id="textoMensaje" maxlength="128" autocomplete="off" placeholder="Ej.: Quedan 5 minutos">
-      <div class="contador"><span id="cuenta">0</span>/128</div>
+      <div class="contador"><span id="letras">0</span>/128</div>
       <div class="fila llena"><button type="submit" class="boton-principal">Enviar (se destaca 10 s)</button></div>
       <div class="actual" id="mensajeActual" hidden></div>
       <div class="fila">
@@ -814,14 +814,14 @@ $('cronoIniciar').onclick = () => {
 $('cronoParar').onclick = () => enviar({ tipo: 'crono', accion: 'parar' });
 $('cronoReiniciar').onclick = () => enviar({ tipo: 'crono', accion: 'reiniciar' });
 
-$('textoMensaje').oninput = () => { $('cuenta').textContent = $('textoMensaje').value.length; };
+$('textoMensaje').oninput = () => { $('letras').textContent = $('textoMensaje').value.length; };
 $('formMensaje').onsubmit = e => {
   e.preventDefault();
   const texto = $('textoMensaje').value.trim();
   if (!texto) return;
   enviar({ tipo: 'mensaje', texto });
   $('textoMensaje').value = '';
-  $('cuenta').textContent = '0';
+  $('letras').textContent = '0';
 };
 $('quitarMensaje').onclick = () => enviar({ tipo: 'borrarMensaje' });
 $('llamarAtencion').onclick = () => enviar({ tipo: 'alerta' });

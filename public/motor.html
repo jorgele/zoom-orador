@@ -19,11 +19,12 @@
 <script src="https://source.zoom.us/zoom-meeting-embedded-6.10.5.min.js"></script>
 <script>
 const client = window.ZoomMtgEmbedded ? ZoomMtgEmbedded.createClient() : null;
-let ws = null, version = null, enReunion = false, iniciado = false, publicador = null, recargando = false;
+let ws = null, enReunion = false, iniciado = false, escuchando = false, recargando = false;
 const manoDesde = new Map(); // userId -> momento en que levantó la mano
 
 const enviar = obj => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); };
 const informar = (estado, detalle = '') => enviar({ tipo: 'zoomEstado', estado, detalle });
+const sinLista = () => enviar({ tipo: 'lista', conectado: false, participantes: [] });
 
 function publicar() {
   if (!enReunion) return;
@@ -47,6 +48,17 @@ function publicar() {
   enviar({ tipo: 'lista', conectado: true, participantes });
 }
 
+// Una sola vez: si la reunión termina y se entra a otra, los avisos del SDK siguen puestos
+function escuchar() {
+  if (escuchando) return;
+  escuchando = true;
+  for (const ev of ['user-added', 'user-removed', 'user-updated']) client.on(ev, publicar);
+  setInterval(publicar, 3000); // respaldo por si algún evento no llega
+  client.on('connection-change', e => {
+    if (e && e.state === 'Closed') { enReunion = false; informar('desconectado', 'La reunión terminó o el panel fue expulsado.'); sinLista(); }
+  });
+}
+
 async function entrar({ reunion, clave, nombre, cuenta }) {
   if (!client) return informar('error', 'No se pudo cargar el SDK de Zoom (¿sin internet?).');
   if (enReunion) return informar('conectado');
@@ -66,11 +78,7 @@ async function entrar({ reunion, clave, nombre, cuenta }) {
     await client.join({ signature: r.firma, meetingNumber: reunion, password: clave, userName: nombre });
     try { await client.stopAudio(); } catch {} // sin audio: la reunión ya suena en el Zoom de la PC
     enReunion = true;
-    for (const ev of ['user-added', 'user-removed', 'user-updated']) client.on(ev, publicar);
-    publicador = setInterval(publicar, 3000); // respaldo por si algún evento no llega
-    client.on('connection-change', e => {
-      if (e && e.state === 'Closed') { enReunion = false; informar('desconectado', 'La reunión terminó o el panel fue expulsado.'); enviar({ tipo: 'lista', conectado: false, participantes: [] }); }
-    });
+    escuchar();
     informar('conectado');
     publicar();
   } catch (err) {
@@ -81,8 +89,7 @@ async function entrar({ reunion, clave, nombre, cuenta }) {
 async function salir() {
   if (enReunion) { try { await client.leaveMeeting(); } catch {} }
   enReunion = false;
-  clearInterval(publicador);
-  enviar({ tipo: 'lista', conectado: false, participantes: [] });
+  sinLista();
   informar('desconectado');
   recargando = true;
   location.reload(); // empezar limpio para la próxima reunión
@@ -93,7 +100,6 @@ function conectar() {
   ws.onopen = () => informar(enReunion ? 'conectado' : 'desconectado');
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.tipo === 'version') { version = m.v; return; }
     if (m.tipo === 'zoom' && m.accion === 'conectar') entrar(m);
     if (m.tipo === 'zoom' && m.accion === 'salir') salir();
   };

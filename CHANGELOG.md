@@ -19,6 +19,8 @@ Las descargas de cada versión están en [Releases](https://github.com/jorgele/z
   nuevo (con el nombre y el rol que tenían ya propuestos). Para los que ya estaban aprobados, el plazo empieza ahora.
 - El modo experimental ("Usar la app de Zoom de esta PC") ahora se llama **Conectarse a la reunión abierta (sin
   credenciales)**. Funciona igual que antes.
+- Arreglado: con una cuenta de Zoom, después de escribir un mensaje no se podía volver a conectar la reunión hasta recargar
+  el panel (el selector de congregación quedaba vacío).
 - iPhone y iPad: el dispositivo sigue siendo reconocido aunque Safari borre los datos guardados por la página.
 - Un mensaje destacado muy largo ya no se corta en pantallas chicas: la letra se achica hasta que entra.
 

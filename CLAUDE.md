@@ -143,14 +143,16 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
 - Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`, `ZO_CONSOLA=1`, `SIN_BANDEJA=1`.
 
 ## Cómo probar (lecciones aprendidas)
+- **`npm test`** (carpeta `pruebas/`, unos 15 s): correrlo SIEMPRE antes de un commit y sumar una prueba por cada error arreglado. Abre el
+  programa en carpetas temporales y puertos libres. Las de páginas necesitan Playwright (no es dependencia: sin él se saltean); las de la red,
+  una IP privada: en la nube, `unshare -n python3 pruebas/con-red.py npm test`. `empaquetado.test.mjs` arma el programa y simula PowerShell (Linux).
 - **Nunca probar desde `dist/`** (es la carpeta que usa el usuario): copiar `app.cjs`+`public` a una
   carpeta del scratchpad y usar puertos 3093/3493.
 - El servidor carga las páginas en memoria al arrancar: tras editar páginas, reiniciar el servidor de prueba.
 - Pruebas reales con Edge headless (`--ignore-certificate-errors --remote-debugging-port`) por CDP,
   un `--user-data-dir` distinto por "dispositivo". Arrancarlos con `about:blank` (si no, hay pendientes extra).
 - Páginas de dispositivos: sintaxis compatible ES2016 (verificar con acorn); polyfills en un script ES5 aparte.
-- En Linux (sesión en la nube): `SIN_MOTOR=1 NO_ABRIR=1` y un WS a `/ws?rol=motor` (Origin localhost) que mande `zoomEstado` y `lista`; para
-  probar la red (HTTPS) hace falta una IP privada: `unshare -n` + un par veth con una 192.168.x.x.
+- A mano en Linux: `SIN_MOTOR=1 NO_ABRIR=1` y un WS a `/ws?rol=motor` (Origin localhost) que mande `zoomEstado` y `lista` (ver `pruebas/ayuda.mjs`).
 - Cerrar al final pestañas del navegador integrado: si queda una en `/puente` ocupa conexiones.
 
 ## A tener en cuenta

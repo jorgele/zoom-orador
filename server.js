@@ -420,13 +420,14 @@ let ultimaAlerta = 0;
 const MICS = ['sin', 'cerrado', 'abierto'];
 function limpiarParticipantes(lista) {
   if (!Array.isArray(lista)) return [];
-  return lista.slice(0, 2000).map(p => ({
-    id: Number.isFinite(Number(p && p.id)) ? Number(p.id) : 0,
-    nombre: String((p && p.nombre) || '(sin nombre)').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 120),
-    mano: !!(p && p.mano),
-    manoDesde: Number.isFinite(Number(p && p.manoDesde)) ? Number(p.manoDesde) : null,
-    reaccion: Number.isFinite(Number(p && p.reaccion)) ? Number(p.reaccion) : 0,
-    mic: MICS.includes(p && p.mic) ? p.mic : 'sin',
+  const numero = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  return lista.slice(0, 2000).map(p => p || {}).map(p => ({
+    id: numero(p.id),
+    nombre: String(p.nombre || '(sin nombre)').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 120),
+    mano: !!p.mano,
+    manoDesde: Number.isFinite(Number(p.manoDesde)) ? Number(p.manoDesde) : null,
+    reaccion: numero(p.reaccion),
+    mic: MICS.includes(p.mic) ? p.mic : 'sin',
   }));
 }
 // ---- Ajustes de la pantalla del orador, guardados en cada cuenta de Zoom ----
