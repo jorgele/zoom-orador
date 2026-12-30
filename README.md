@@ -129,6 +129,7 @@ estos archivos junto al programa; al arrancar se mudan solos a `privado/`.)
 npm install
 npm start        # correr sin empaquetar
 npm test         # pruebas automáticas (carpeta pruebas/)
+npm run en-vivo  # prueba guiada con una reunión de Zoom de verdad y un celular
 npm run build    # genera dist/ZoomOrador
 npm run build:zip  # además dist/ZoomOrador.zip y dist/actualizacion.zip
 ```

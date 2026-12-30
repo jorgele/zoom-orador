@@ -156,6 +156,9 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
 - **`npm test`** (carpeta `pruebas/`, unos 15 s): correrlo SIEMPRE antes de un commit y sumar una prueba por cada error arreglado. Abre el
   programa en carpetas temporales y puertos libres. Las de páginas necesitan Playwright (no es dependencia: sin él se saltean); las de la red,
   una IP privada: en la nube, `unshare -n python3 pruebas/con-red.py npm test`. `empaquetado.test.mjs` arma el programa y simula PowerShell (Linux).
+- **`npm run en-vivo`** (`pruebas/en-vivo.mjs`, solo en la PC con Windows): prueba guiada con una reunión real y un celular. Arma el programa en
+  una carpeta temporal (puertos 3001/3444, datos propios, sin accesos directos), da 20 pasos y detecta solo cuándo se cumple cada uno. Correrla en
+  segundo plano y seguir `salida.txt`; `node pruebas/en-vivo.mjs saltear|terminar`. La salida tiene nombres reales: no va al repo.
 - **Nunca probar desde `dist/`** (es la carpeta que usa el usuario): copiar `app.cjs`+`public` a una
   carpeta del scratchpad y usar puertos 3093/3493.
 - El servidor carga las páginas en memoria al arrancar: tras editar páginas, reiniciar el servidor de prueba.
