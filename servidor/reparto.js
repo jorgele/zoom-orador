@@ -3,7 +3,7 @@
 import { cambios } from './cambios.js';
 import { clientes, puentes, enviarATodos } from './conexiones.js';
 import { pantalla, cronoPublico } from './pantalla.js';
-import { zoom, lista, motorListo, enCurso } from './zoom.js';
+import { zoom, lista, pico, motorListo, enCurso } from './zoom.js';
 import { dispositivosPublicos, pendientes } from './dispositivos.js';
 import { actualizacion } from './actualizar.js';
 import { avisarEnBandeja, conBandeja } from './escritorio.js';
@@ -11,7 +11,7 @@ import { versionNueva } from './paginas.js';
 import { cambioIP } from './red.js';
 
 const contar = rol => [...clientes].filter(w => w.rol === rol).length;
-const estado = () => ({ tipo: 'estado', ...lista, oradores: contar('orador'), asistentes: contar('asistente'), crono: cronoPublico(), ...pantalla });
+const estado = () => ({ tipo: 'estado', ...lista, pico, oradores: contar('orador'), asistentes: contar('asistente'), crono: cronoPublico(), ...pantalla });
 
 export function empezarReparto() {
   // El estado va solo a los dispositivos aprobados; el puente además recibe los dispositivos, Zoom y las versiones

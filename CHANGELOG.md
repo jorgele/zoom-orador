@@ -9,7 +9,10 @@ Los números de versión tienen tres partes, por ejemplo **1.7.0**:
 
 Las descargas de cada versión están en [Releases](https://github.com/jorgele/zoom-orador/releases).
 
-## 1.10.2 — 30/12/2026
+## 1.11.0 — 30/12/2026
+- **Participantes y pico**: arriba, en el panel y en el asistente, un cuadrito dice cuántos participantes hay, el máximo que
+  hubo a la vez y a qué hora fue. Empieza de cero en cada sesión.
+- **La conexión de Zoom Orador ya no aparece** en la lista de participantes ni se cuenta, al conectarse con una cuenta.
 - **Reunión guardada**: al elegir la congregación aparecen el número y el código de su última reunión, y un desplegable
   con las anteriores. Antes, con el número ya puesto, las otras no se veían. Se guardan solas al tocar "Conectar".
 

@@ -136,6 +136,15 @@ function marcarVista(soloCrono) {
   todos('[data-solo]', b => b.setAttribute('aria-pressed', String((b.dataset.solo === 'si') === soloCrono)));
 }
 
+// ---- Cuántos participantes hay, el pico de esta sesión y a qué hora fue ----
+// Al terminar queda a la vista el pico, hasta que se conecta otra reunión (empieza de cero)
+function mostrarConexiones(m) {
+  const pico = m.pico || { cuantos: 0 }, hora = new Date(pico.momento || 0);
+  $('conexiones').hidden = !m.conectado && !pico.cuantos;
+  $('conexiones').textContent = (m.conectado ? `Participantes: ${m.participantes.length}` : '')
+    + (pico.cuantos ? `${m.conectado ? ' · p' : 'P'}ico: ${pico.cuantos} (${dosCifras(hora.getHours())}:${dosCifras(hora.getMinutes())})` : '');
+}
+
 // ---- Compartir el programa: enlace a su página (desde ahí se instala en otra PC) ----
 $('compartirEnlace').hidden = !navigator.share;
 $('compartirEnlace').onclick = () => {

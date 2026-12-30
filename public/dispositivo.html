@@ -154,6 +154,8 @@
   .caja h2 { margin: 0 0 .6rem; font-size: 1.05rem; color: #ccc; font-weight: 600; }
   .modos { display: flex; flex-wrap: wrap; }
   .modos label { margin: .2rem 1rem .2rem 0; }
+  #conexiones { display: table; margin: 0 0 .6rem auto; padding: .2rem .55rem; border: 1px solid #333; border-radius: 7px; color: #999; font-size: .8rem; font-variant-numeric: tabular-nums; }
+  #conexiones[hidden] { display: none; }
   /* Qué ve el orador: con participantes o solo el cronómetro */
   .modoVista { padding: .8rem; border: 2px solid #378add; border-radius: 12px; background: #042c53; color: #b5d4f4; }
   .modoVista.esSolo { border-color: #ef9f27; background: #633806; color: #faeeda; }
@@ -324,6 +326,8 @@
     <span><span class="codigoDisp" title="Código de este dispositivo"></span><span class="nombrePropio"></span><span class="pantallaOk" title="La pantalla se mantiene encendida" hidden>☀</span><b>Asistente</b></span>
     <span><span id="aResumen">—</span><button type="button" class="botonAjustesAsist" id="botonAjustesA" title="Ajustes de este dispositivo" aria-label="Ajustes de este dispositivo">⚙</button></span>
   </div>
+
+  <div id="conexiones" title="Participantes de la reunión ahora, y el máximo que hubo a la vez en esta sesión. No cuenta la conexión de Zoom Orador" hidden></div>
 
   <div class="modoVista">
     <div class="cartel">
@@ -845,8 +849,9 @@ function aplicarEstado(m) {
   } else if (rol === 'asistente') {
     sincronizarModo();
     mostrarMensajeEn($('aMensajeActual'), m.mensaje);
+    mostrarConexiones(m);
     const manos = participantes.filter(p => p.mano).length;
-    $('aResumen').textContent = m.conectado ? `${participantes.length} en la reunión · ✋ ${manos}` : m.soloCrono ? '' : 'reunión no conectada';
+    $('aResumen').textContent = m.conectado ? `✋ ${manos}` : m.soloCrono ? '' : 'reunión no conectada';
   }
 }
 

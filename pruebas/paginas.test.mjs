@@ -195,6 +195,24 @@ test('se nota qué ve el orador: color, cartel y dibujo, igual en el panel y el 
   assert.deepEqual([await como(panel), await como(asistente)], antes);
 }));
 
+test('participantes ahora, pico y su hora, en el panel y el asistente', { skip }, conPaginas({ privado: CON_CUENTA }, async p => {
+  const motor = await motorQueContesta(p), panel = await p.pagina('/puente'), asistente = await p.pagina('/asistente', 360, 740);
+  await panel.hastaVer('#formReunion');
+  assert.equal(await panel.ve('#conexiones'), false, 'sin reunión no hay nada que contar');
+  await panel.fill('#reunion', '123'); await panel.click('#formReunion .boton-principal');
+  await panel.hastaVer('#salir');
+  for (const n of [12, 8]) motor.mandar({ tipo: 'lista', conectado: true, participantes: gente(n) });
+  for (const pagina of [panel, asistente]) {
+    await pagina.hastaDecir('#conexiones', 'Participantes: 8');
+    assert.match(await pagina.texto('#conexiones'), /^Participantes: 8 · pico: 12 \(\d\d:\d\d\)$/);
+    assert.equal(await pagina.ve('#conexiones'), true);
+  }
+  motor.mandar({ tipo: 'lista', conectado: false, participantes: [] });
+  for (const pagina of [panel, asistente]) {
+    await pagina.hastaDecir('#conexiones', 'Pico: 12 (');
+  }
+}));
+
 test('lista del orador: manos primero, en orden de llegada', { skip }, conPaginas({ privado: CON_CUENTA }, async p => {
   const motor = await motorQueContesta(p), orador = await p.pagina('/', 1280, 800), asistente = await p.pagina('/asistente', 400, 860);
   await orador.hastaDecir('#vacio', 'Esperando');
@@ -204,7 +222,8 @@ test('lista del orador: manos primero, en orden de llegada', { skip }, conPagina
     { id: 4, nombre: 'Beto', reaccion: 3 }, { id: 5, nombre: '<b>Eva</b>' }] });
   await hasta(async () => await orador.locator('#lista li').count() === 5, 'la lista');
   assert.deepEqual(await orador.locator('#lista li').allTextContents(), ['1. ✋ Mora', '2. ✋ Zoe🎤', 'Beto● reacción', '<b>Eva</b>', 'Ana🔇']);
-  assert.equal(await asistente.texto('#aResumen'), '5 en la reunión · ✋ 2');
+  assert.equal(await asistente.texto('#aResumen'), '✋ 2');
+  assert.match(await asistente.texto('#conexiones'), /^Participantes: 5 · pico: 5 /);
   motor.mandar({ tipo: 'lista', conectado: true, participantes: [] });
   await orador.hastaDecir('#vacio', 'todavía no hay participantes');
 }));

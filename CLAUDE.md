@@ -154,8 +154,10 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
   a quien ya lo hizo le sale solo esa tarjeta, una vez (`config.novedadVista`), nunca con una reunión en curso. Usarlo con moderación.
 - 1.10.1: cartel `.modoVista` (panel y asistente) con lo que ve el orador: `.esSolo` cambia color, `.modoNombre` y el dibujo `.dibujo`
   (.dibujoReloj = el reloj de verdad). Lo pinta `marcarVista()` de comun.js; los colores están en cada página.
-- 1.10.2: `cuenta.reuniones` se elige en el desplegable `#guardadas` (reemplaza al datalist, que se filtraba por lo ya escrito).
+- 1.11.0: `cuenta.reuniones` se elige en el desplegable `#guardadas` (reemplaza al datalist, que se filtraba por lo ya escrito).
   Se guardan al tocar Conectar con la cuenta; la reunión abierta no guarda número ni código.
+- 1.11.0: `pico` {cuantos, momento} en zoom.js, en cero al conectar; `#conexiones` lo muestra (`mostrarConexiones()`). La conexión propia la
+  saca `sinLaPropia()` en el servidor: `propio` del motor o, si falta, el nombre. Falta confirmarlo en una reunión real.
 - Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`, `ZO_CONSOLA=1`, `SIN_BANDEJA=1`.
 
 ## Cómo probar (lecciones aprendidas)

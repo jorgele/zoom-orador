@@ -130,6 +130,36 @@ test('reunión con cuenta de Zoom: conectar, lista y desconectar', conPrograma({
   await hasta(() => panel.estado.zoom.estado === 'desconectado' && !orador.estado.conectado, 'la desconexión');
 }));
 
+test('la conexión propia no está en la lista ni en la cuenta, y se recuerda el pico', conPrograma({ privado: CON_CUENTA }, async p => {
+  const panel = await p.panel(), motor = await p.motor();
+  const conectar = async nombre => {
+    await ordenar(panel, { tipo: 'zoom', accion: 'conectar', cuenta: 'a1', reunion: '123', nombre });
+    motor.mandar({ tipo: 'zoomEstado', estado: 'conectado' });
+  };
+  const salir = async () => {
+    await ordenar(panel, { tipo: 'zoom', accion: 'salir' });
+    motor.mandar({ tipo: 'zoomEstado', estado: 'desconectado' }); motor.mandar({ tipo: 'lista', conectado: false, participantes: [] });
+    await hasta(() => !panel.estado.conectado, 'la desconexión');
+  };
+  const llega = async (participantes, ids, pico, que) => {
+    motor.mandar({ tipo: 'lista', conectado: true, participantes });
+    await hasta(() => panel.estado.conectado && JSON.stringify([panel.estado.participantes.map(x => x.id), panel.estado.pico.cuantos]) === JSON.stringify([ids, pico]), que);
+  };
+  await conectar('Ana');
+  const ana = { id: 10, nombre: 'Ana' }, otra = { id: 11, nombre: 'Beto' }, propia = { id: 20, nombre: 'ana ' };
+  await llega([ana, { ...propia, propio: true }, otra], [10, 11], 2, 'marcada por el motor: queda la persona del mismo nombre');
+  await llega([ana, propia, otra, { id: 12, nombre: 'Caro' }], [10, 11, 12], 3, 'sin marcar: se saca por el nombre, solo la última');
+  await llega([{ ...propia, propio: true }, otra, { id: 5, nombre: 'Panel orador' }], [11], 3, 'un panel viejo tampoco se ve, y el pico queda');
+  const { momento } = panel.estado.pico;
+  assert.ok(Math.abs(Date.now() - momento) < 10000, 'la hora del pico');
+  await llega([otra], [11], 3, 'baja la cantidad');
+  assert.equal(panel.estado.pico.momento, momento, 'la hora es la del pico, no la última');
+  await salir();
+  assert.equal(panel.estado.pico.cuantos, 3, 'al terminar se sigue viendo');
+  await conectar('');
+  await llega([{ id: 30, nombre: 'Panel orador' }, otra], [11], 1, 'otra reunión empieza de cero');
+}));
+
 test('ajustes: cada cuenta recuerda los suyos y sobreviven a un reinicio', conPrograma({ privado: CON_CUENTA }, async p => {
   let panel = await p.panel();
   await ordenar(panel, { tipo: 'escala', accion: 'mas' });

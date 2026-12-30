@@ -31,12 +31,12 @@ function publicar() {
   const yo = client.getCurrentUser()?.userId;
   const ahora = Date.now();
   const participantes = client.getAttendeeslist()
-    .filter(p => p.userId !== yo)
     .map(p => {
       if (p.bRaiseHand && !manoDesde.has(p.userId)) manoDesde.set(p.userId, ahora);
       if (!p.bRaiseHand) manoDesde.delete(p.userId);
       return {
         id: p.userId,
+        propio: yo != null && String(p.userId) === String(yo), // esta conexión: el programa la saca de la lista
         nombre: p.userName || p.displayName || '(sin nombre)',
         mano: !!p.bRaiseHand,
         manoDesde: manoDesde.get(p.userId) || null,
