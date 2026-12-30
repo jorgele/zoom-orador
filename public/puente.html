@@ -119,13 +119,13 @@
   .pendiente .sugerido { box-shadow: 0 0 0 3px #ffc41e; }
 
   /* Código QR */
-  .botonQR { font-size: .85rem; padding: .25rem .7rem; margin-left: .6rem; font-weight: normal; }
+  #conectarDispositivo { font-size: .85rem; padding: .25rem .7rem; margin-left: .6rem; font-weight: normal; }
   #ventanaQR { position: fixed; inset: 0; z-index: 50; background: rgba(15,20,28,.6); display: flex;
                align-items: center; justify-content: center; padding: 1rem; }
-  .tarjetaQR { background: #fff; border-radius: 20px; padding: 1.4rem 1.6rem; text-align: center; max-width: 30rem;
+  .tarjetaQR { background: #fff; border-radius: 20px; padding: 1.4rem 1.6rem; text-align: center; max-width: 30rem; max-height: 100%; overflow: auto;
                box-shadow: 0 25px 70px rgba(0,0,0,.35); }
   .tarjetaQR h2 { margin: 0 0 .3rem; }
-  #qrImagen svg { width: min(70vh, 22rem); height: auto; display: block; margin: .8rem auto; }
+  #qrImagen svg { width: min(45vh, 22rem); height: auto; display: block; margin: .8rem auto; }
   #qrDireccion { font-family: ui-monospace, monospace; font-size: 1.05rem; font-weight: 700; }
   #qrOtras { margin-top: .5rem; font-size: .85rem; }
   #qrOtras button { font-size: .8rem; padding: .2rem .6rem; margin: .2rem; }
@@ -167,6 +167,10 @@
   /* Recorrido de la primera vez: oscurece todo menos la parte que se explica */
   #recorrido { position: fixed; inset: 0; z-index: 70; }
   #recorrido .foco { position: fixed; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(15,20,28,.62); transition: all .25s ease; pointer-events: none; }
+  /* Lo que todavía no está a la vista (falta una cuenta o una reunión) se muestra mientras su tarjeta lo explica */
+  .muestra[hidden] { display: block !important; }
+  #formReunion.muestra[hidden] { display: grid !important; }
+  #recorrido .icono { display: block; width: 3rem; height: 3rem; margin: 0 0 .6rem; }
   #recorrido .foco.sin { width: 0 !important; height: 0 !important; left: 50% !important; top: 40% !important; }
   #recorrido .paso { position: fixed; width: min(24rem, calc(100vw - 2rem)); background: #fff; border-radius: 14px; padding: 1rem 1.1rem .9rem;
                      box-shadow: 0 16px 40px rgba(0,0,0,.3); }
@@ -299,23 +303,13 @@
 
 <!-- Dispositivos: se pliega solo cuando hay una pantalla del orador conectada -->
 <details class="seccion" id="orador" open hidden>
-  <summary><span id="resumenOrador">Oradores: 0 · Asistentes: 0</span><button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Las tablets y teléfonos conectados. Orador: solo ve la lista, el cronómetro y los mensajes. Asistente: además maneja el cronómetro y los mensajes, sin acceso a Zoom. Para sumar uno, tocá “Conectar con QR”, escanealo con ese dispositivo (en el mismo Wi-Fi) y aprobalo acá. Se aprueba una sola vez: en la lista se ven los que están conectados ahora, y los demás se recuerdan 45 días desde la última vez que se conectaron."></button> <button type="button" class="botonQR" title="Mostrar un código QR para conectar un dispositivo">📱 Conectar con QR</button></summary>
+  <summary><span id="resumenOrador">Oradores: 0 · Asistentes: 0</span><button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Las tablets y teléfonos conectados. Orador: solo ve la lista, el cronómetro y los mensajes. Asistente: además maneja el cronómetro y los mensajes, sin acceso a Zoom. Para sumar uno, tocá “Conectar un dispositivo” y aprobalo acá. Se aprueba una sola vez: en la lista se ven los que están conectados ahora, y los demás se recuerdan 45 días desde la última vez que se conectaron."></button> <button type="button" id="conectarDispositivo">📱 Conectar un dispositivo</button></summary>
   <ul id="aprobados" class="dispositivos"></ul>
   <!-- Aprobados que ahora no están conectados: plegados, para que no molesten -->
   <details class="detalle recordados" id="recordados" hidden>
     <summary id="resumenRecordados"></summary>
     <p class="ayuda" id="ayudaRecordados"></p>
     <ul id="listaRecordados" class="dispositivos"></ul>
-  </details>
-  <details class="detalle">
-    <summary>Conectar un dispositivo nuevo</summary>
-    <p>Dirección (tablet, teléfono o TV de la misma red): <span id="urls"></span>
-    <button type="button" class="botonQR">📱 Mostrar código QR</button></p>
-    <p class="ayuda">Al aprobarlo elegís si es <b>orador</b> (solo ve la pantalla) o <b>asistente</b>
-    (además maneja el cronómetro y los mensajes, sin acceso a Zoom).<br>
-    La primera vez el navegador avisa "conexión no privada": <b>Configuración avanzada → Continuar</b>.
-    Para no verlo más, en ese dispositivo tocar <b>Certificado</b> y seguir los pasos.<br>
-    Huella del certificado de esta PC: <code id="huella"></code></p>
   </details>
 </details>
 
@@ -331,17 +325,24 @@
   </div></div>
 </div>
 
-<!-- Ventana con el código QR para conectar un dispositivo nuevo -->
+<!-- Ventana para conectar un dispositivo nuevo: con el código QR o escribiendo la dirección -->
 <div id="ventanaQR" hidden>
   <div class="tarjetaQR">
     <div id="qrParte">
     <h2>Conectar un dispositivo</h2>
-    <p class="ayuda">Escaneá este código con la cámara del teléfono o la tablet (tiene que estar en la misma red Wi-Fi).</p>
+    <p class="ayuda">Tiene que estar en la misma red Wi-Fi que esta PC. Escaneá este código con su cámara:</p>
     <div id="qrImagen"></div>
-    <div id="qrDireccion"></div>
+    <p class="ayuda">o escribí esta dirección en su navegador:</p>
+    <a id="qrDireccion" target="_blank"></a>
     <div id="qrOtras"></div>
-    <p class="ayuda">Cuando se conecte, aparece acá mismo para ponerle nombre y elegir si es orador o asistente.
-    La primera vez el navegador puede avisar "conexión no privada": <b>Configuración avanzada → Continuar</b>.</p>
+    <p class="ayuda">Cuando se conecte, aparece acá mismo para ponerle nombre y elegir si es <b>orador</b> (solo ve la pantalla)
+    o <b>asistente</b> (además maneja el cronómetro y los mensajes).</p>
+    <details class="detalle">
+      <summary>¿El navegador avisa "conexión no privada"?</summary>
+      <p class="ayuda">Es normal la primera vez: <b>Configuración avanzada → Continuar</b>. Para no verlo más, en ese
+      dispositivo tocá <b>Certificado</b> y seguí los pasos.<br>
+      Huella del certificado de esta PC: <code id="huella"></code></p>
+    </details>
     </div>
     <!-- Al conectarse un dispositivo, el QR se reemplaza por su ficha (la misma del panel) -->
     <div id="qrPendientes"></div>
@@ -366,7 +367,6 @@ const boton = (textContent, onclick, mas) => el('button', { type: 'button', text
 // Mostrar la dirección del orador y el formulario que corresponda
 async function iniciar() {
   const info = await (await fetch('/info')).json();
-  $('urls').replaceChildren(...info.orador.flatMap(u => [el('a', { href: u, target: '_blank', textContent: u }), el('br')]));
   $('orador').hidden = info.orador.length === 0;
   $('huella').textContent = info.huella || '';
   direccionesQR = info.orador.map((u, i) => ({ url: u, svg: (info.qr || [])[i] }));
@@ -476,13 +476,13 @@ todos('.tutorialZoom', b => b.onclick = e => {
   if (v) v.focus(); else location.href = '/tutorial-zoom';
 });
 
-// ---- Código QR para conectar dispositivos ----
+// ---- Conectar dispositivos: código QR y dirección ----
 let direccionesQR = [];
 function mostrarQR(i) {
   const d = direccionesQR[i];
-  if (!d || !d.svg) return;
-  $('qrImagen').innerHTML = d.svg; // SVG generado por el propio programa
-  $('qrDireccion').textContent = d.url;
+  if (!d) return;
+  $('qrImagen').innerHTML = d.svg || ''; // SVG generado por el propio programa
+  $('qrDireccion').textContent = $('qrDireccion').href = d.url;
   // Si la PC tiene más de una red, se puede elegir la dirección de la red correcta
   $('qrOtras').replaceChildren(...(direccionesQR.length > 1
     ? ['Otra red de esta PC: ', ...direccionesQR.map((o, j) => boton(o.url.replace('https://', ''), () => mostrarQR(j), { disabled: j === i }))]
@@ -490,7 +490,7 @@ function mostrarQR(i) {
   $('ventanaQR').hidden = false;
   ubicarPendientes();
 }
-todos('.botonQR', b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); mostrarQR(0); }); // sin plegar la sección
+$('conectarDispositivo').onclick = e => { e.preventDefault(); e.stopPropagation(); mostrarQR(0); }; // sin plegar la sección
 const cerrarQR = () => { $('ventanaQR').hidden = true; ubicarPendientes(); };
 $('cerrarQR').onclick = cerrarQR;
 $('ventanaQR').onclick = e => { if (e.target === $('ventanaQR')) cerrarQR(); };
@@ -824,7 +824,8 @@ $('formReunion').onsubmit = e => {
   addEventListener('resize', cerrar);
 
   // ---- Recorrido: se muestra solo la primera vez (y con el botón "Ayuda") ----
-  // Cada paso señala una parte del panel; si esa parte no está a la vista todavía, se explica en el centro.
+  // Cada paso señala una parte del panel. Si esa parte todavía no está a la vista (falta una cuenta o una reunión),
+  // se la muestra solo mientras dura su tarjeta, con el texto "o".
   const PASOS = [
     { t: 'Bienvenido a Zoom Orador', p: ['Esta PC entra a la reunión de Zoom como un participante más ("Panel orador") y reparte la lista de participantes, el cronómetro y los mensajes a las tablets y teléfonos del lugar.', 'Te muestro en un minuto cada parte del panel. Lo podés repetir cuando quieras con el botón ❓ Ayuda.'] },
     { sel: '#estado', t: 'Estado de la conexión', p: ['Acá ves siempre si Zoom Orador está conectado a la reunión, esperando que lo admitan o desconectado.'] },
@@ -832,25 +833,31 @@ $('formReunion').onsubmit = e => {
     { sel: '#formReunion', t: 'Conectar la reunión', p: ['Elegí la congregación, poné el número y el código de la reunión y tocá Conectar.', 'Si hay sala de espera, admití a "Panel orador" desde Zoom.'], o: 'Con la cuenta cargada, acá vas a conectar la reunión: elegís la congregación, ponés el número y el código de la reunión y tocás Conectar.',
       // Ya conectado: el formulario no está; se señala el botón para desconectarse
       alt: '#salir', ap: ['Ya estás conectado a una reunión. Para conectar otra, primero tocá "Desconectar de la reunión": ahí vuelven a aparecer la congregación, el número y el código.'] },
-    { sel: '#modoPantalla', t: 'Qué ve el orador', p: ['Si en una asignación no hacen falta los participantes, tocá "Solo cronómetro": el orador ve nada más que el reloj, en grande, y los mensajes. La reunión sigue conectada y la lista vuelve en el momento.', 'También podés usarlo así sin conectar ninguna reunión.'] },
+    { sel: '#modoPantalla', t: 'Qué ve el orador', p: ['Si en una asignación no hacen falta los participantes, tocá "Solo cronómetro": el orador ve nada más que el reloj, en grande, y los mensajes. La reunión sigue conectada y la lista vuelve en el momento.', 'También podés usarlo así sin conectar ninguna reunión.'], o: 'Acá vas a elegir qué ve el orador: los participantes con el cronómetro, o "Solo cronómetro": nada más que el reloj, en grande, y los mensajes. Eso último sirve también sin ninguna reunión.' },
     { sel: '#controles .principal .tarjeta', t: 'Cronómetro', p: ['Se maneja desde acá o desde un asistente. El orador lo ve grande, y en rojo si se pasa del tiempo.'], o: 'Cuando haya una cuenta cargada, acá vas a tener el cronómetro para el orador: hacia adelante, regresivo o hasta una hora.' },
     { sel: '#formMensaje', t: 'Mensajes al orador', p: ['Escribí un mensaje corto y aparece en la pantalla del orador, destacado 10 segundos. "Llamar la atención" hace destellar su pantalla en rojo.'], o: 'También vas a poder mandarle mensajes cortos al orador y llamarle la atención con un destello.' },
-    { sel: '#orador', t: 'Tablets y teléfonos', p: ['Con "Conectar con QR" sumás un dispositivo: lo escanea con la cámara (en el mismo Wi-Fi), le ponés un nombre y lo aprobás como orador o asistente.', 'Acá ves cuáles están conectados y podés cambiarles el nombre, el rol o quitarlos.'] },
-    { t: 'Siempre encendido', p: ['Si cerrás esta ventana, Zoom Orador sigue funcionando y las pantallas no se cortan. Su ícono queda junto al reloj de Windows: tocalo para volver al panel, o clic derecho → Salir para cerrarlo.', 'Y en cada sección, el botón ⓘ explica para qué sirve.'] },
+    { sel: '#orador', t: 'Tablets y teléfonos', p: ['Con "Conectar un dispositivo" sumás uno, con un código QR o escribiendo la dirección: le ponés un nombre y lo aprobás como orador o asistente.', 'Acá ves cuáles están conectados y podés cambiarles el nombre, el rol o quitarlos.'] },
+    { sel: '#verRecorrido', t: 'Ayuda a mano', p: ['Con este botón volvés a ver el recorrido. Y en cada sección, el botón ⓘ explica para qué sirve.'] },
+    { t: 'Siempre encendido', icono: true, p: ['Si cerrás esta ventana, Zoom Orador sigue funcionando y las pantallas no se cortan. Este ícono queda junto al reloj de Windows (si no lo ves, tocá la flechita ^): tocalo para volver al panel, o clic derecho → Salir para cerrarlo.'] },
   ];
-  const visible = el => el && !el.hidden && el.offsetParent !== null && el.getBoundingClientRect().height > 0;
+  const visible = el => el && el.offsetParent !== null && el.getBoundingClientRect().height > 0;
   let capa = null, indice = 0, pasos = [];
 
+  const quitarMuestra = () => todos('.muestra', e => e.classList.remove('muestra'));
   function mostrarPaso() {
+    quitarMuestra();
     const paso = pasos[indice];
     let objetivo = paso.sel && document.querySelector(paso.sel);
     let textos = paso.p;
     if (!visible(objetivo) && paso.alt && visible(document.querySelector(paso.alt))) { objetivo = document.querySelector(paso.alt); textos = paso.ap; }
+    const falta = !!objetivo && !visible(objetivo);
+    if (falta) for (let e = objetivo; e; e = e.parentElement) if (e.hidden) e.classList.add('muestra');
     const ver = visible(objetivo);
     if (ver) objetivo.scrollIntoView({ block: 'center' });
     const foco = capa.querySelector('.foco'), caja = capa.querySelector('.paso');
     caja.querySelector('h3').textContent = paso.t;
-    caja.querySelector('.textos').replaceChildren(...(ver || !paso.o ? textos : [paso.o]).map(t => Object.assign(document.createElement('p'), { textContent: t })));
+    caja.querySelector('.textos').replaceChildren(...(falta && paso.o ? [paso.o] : textos).map(t => Object.assign(document.createElement('p'), { textContent: t })));
+    caja.querySelector('.icono').hidden = !paso.icono;
     caja.querySelector('.cuenta').textContent = (indice + 1) + ' de ' + pasos.length;
     caja.querySelector('.anterior').hidden = indice === 0;
     caja.querySelector('.siguiente').textContent = indice === pasos.length - 1 ? 'Terminar' : 'Siguiente →';
@@ -871,21 +878,22 @@ $('formReunion').onsubmit = e => {
   function terminar() {
     if (!capa) return;
     capa.remove(); capa = null;
+    quitarMuestra();
     try { localStorage.setItem('zo_recorrido', '1'); } catch (e) { /* sin almacenamiento */ }
     fetch('/recorrido', { method: 'POST' }).catch(() => { /* sin servidor: queda en el navegador */ });
     removeEventListener('resize', mostrarPaso);
   }
   function empezar() {
     cerrar(); terminar();
-    // Los pasos que explican algo que todavía no existe se muestran igual (con su texto alternativo),
-    // salvo los que no tienen alternativa y no están a la vista
+    // Quedan afuera los pasos de algo que no está a la vista y no tienen texto "o"
     pasos = PASOS.filter(p => !p.sel || p.o || visible(document.querySelector(p.sel)));
     indice = 0;
     capa = document.createElement('div');
     capa.id = 'recorrido'; capa.setAttribute('role', 'dialog'); capa.setAttribute('aria-modal', 'true'); capa.setAttribute('aria-label', 'Recorrido por el panel');
-    capa.innerHTML = '<div class="foco"></div><div class="paso"><h3></h3><div class="textos"></div><div class="pie">' +
+    capa.innerHTML = '<div class="foco"></div><div class="paso"><h3></h3><img class="icono" src="/icono.png" alt="" hidden><div class="textos"></div><div class="pie">' +
       '<span class="cuenta"></span><button type="button" class="salir enlace">Saltar</button>' +
       '<button type="button" class="anterior">← Anterior</button><button type="button" class="siguiente boton-principal">Siguiente →</button></div></div>';
+    capa.querySelector('.icono').onerror = e => { e.target.style.display = 'none'; }; // con npm start no hay ícono
     capa.querySelector('.salir').onclick = terminar;
     capa.querySelector('.anterior').onclick = () => { if (indice > 0) { indice--; mostrarPaso(); } };
     capa.querySelector('.siguiente').onclick = () => { if (indice < pasos.length - 1) { indice++; mostrarPaso(); } else terminar(); };

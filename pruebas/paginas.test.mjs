@@ -3,7 +3,7 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { RAIZ, abrirPrograma, abrirNavegador, hasta, pausa, gente, CON_CUENTA } from './ayuda.mjs';
+import { RAIZ, abrirPrograma, abrirNavegador, hasta, pausa, gente, CON_CUENTA, IP_PRIVADA } from './ayuda.mjs';
 
 const navegador = await abrirNavegador();
 const skip = navegador ? false : 'falta Playwright (o un navegador)';
@@ -61,7 +61,18 @@ test('primera vez: agregar una cuenta, y el recorrido de bienvenida', { skip }, 
   await panel.hastaVer('#panelCuentas');
   await panel.hastaVer('#recorrido');
   const pasos = [];
-  while (await panel.locator('#recorrido').count()) { pasos.push(await panel.texto('#recorrido h3')); await panel.click('#recorrido .siguiente'); }
+  // Cada tarjeta señala algo que se ve, aunque todavía no haya cuenta ni reunión (salvo la primera y la última, que no son de una parte)
+  const sinSenalar = [];
+  while (await panel.locator('#recorrido').count()) {
+    const titulo = await panel.texto('#recorrido h3');
+    pasos.push(titulo);
+    if (await panel.locator('#recorrido .foco.sin').count()) sinSenalar.push(titulo);
+    if (titulo === 'Conectar la reunión') assert.ok(await panel.ve('#formReunion'));
+    if (titulo === 'Cronómetro') assert.ok(await panel.ve('#cronoIniciar'));
+    await panel.click('#recorrido .siguiente');
+  }
+  assert.deepEqual(sinSenalar, ['Bienvenido a Zoom Orador', 'Siempre encendido']);
+  assert.deepEqual([await panel.ve('#formReunion'), await panel.ve('#controles')], [false, false]); // al terminar, todo como estaba
   assert.deepEqual([pasos[0], pasos.at(-1), pasos.length > 6], ['Bienvenido a Zoom Orador', 'Siempre encendido', true]);
   await hasta(() => p.existe('config.json') && p.leer('config.json').recorridoVisto, 'que se recuerde');
 
@@ -77,6 +88,18 @@ test('primera vez: agregar una cuenta, y el recorrido de bienvenida', { skip }, 
     assert.ok((await panel.texto('#burbuja')).length > 40, `la ayuda ${i + 1} explica algo`);
     await panel.keyboard.press('Escape'); // abierta puede tapar al botón siguiente
   }
+}));
+
+test('conectar un dispositivo: un solo botón, con el QR y la dirección', { skip: skip || (!IP_PRIVADA && 'falta una IP privada') }, conPaginas({ privado: CON_CUENTA }, async p => {
+  const panel = await p.pagina('/puente');
+  await panel.hastaVer('#conectarDispositivo');
+  assert.equal(await panel.locator('#orador button:has-text("Conectar")').count(), 1);
+  await panel.click('#conectarDispositivo');
+  assert.ok(await panel.ve('#qrImagen svg'));
+  const direccion = (await (await p.pedir('/info')).json()).orador[0];
+  assert.deepEqual([await panel.texto('#qrDireccion'), await panel.getAttribute('#qrDireccion', 'href')], [direccion, direccion]);
+  await panel.click('#cerrarQR');
+  await panel.hastaVer('#ventanaQR', false);
 }));
 
 test('lista del orador: manos primero, en orden de llegada', { skip }, conPaginas({ privado: CON_CUENTA }, async p => {

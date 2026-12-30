@@ -19,6 +19,9 @@ Las descargas de cada versión están en [Releases](https://github.com/jorgele/z
   nuevo (con el nombre y el rol que tenían ya propuestos). Para los que ya estaban aprobados, el plazo empieza ahora.
 - El modo experimental ("Usar la app de Zoom de esta PC") ahora se llama **Conectarse a la reunión abierta (sin
   credenciales)**. Funciona igual que antes.
+- **Conectar un dispositivo**: un solo botón, que muestra en la misma ventana el código QR y la dirección para escribirla.
+- El **recorrido de bienvenida** ahora muestra en pantalla cada parte que explica, aunque todavía no haya una cuenta o una
+  reunión.
 - Arreglado: con una cuenta de Zoom, después de escribir un mensaje no se podía volver a conectar la reunión hasta recargar
   el panel (el selector de congregación quedaba vacío).
 - Si justo se corta la conexión al mandar un mensaje, el texto escrito ya no se pierde.
