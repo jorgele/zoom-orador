@@ -41,6 +41,13 @@
   .boton-principal { background: #1a7f37; border-color: #1a7f37; color: #fff; font-weight: 600; }
   .enlace { background: none; border: none; color: #0b62c4; padding: 0; text-decoration: underline; font-size: .88rem; }
 
+  /* Qué ve el orador: con participantes o solo el cronómetro */
+  #modoPantalla { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; margin-top: 1rem; padding: .7rem 1.1rem; }
+  #modoPantalla h2 { margin: 0; }
+  .selector { display: inline-flex; padding: .2rem; background: #e9edf1; border-radius: 10px; }
+  .selector button { border: 0; background: none; padding: .45rem .9rem; color: var(--texto2); }
+  .selector button[aria-pressed=true] { background: #fff; color: #1d232b; font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+
   /* Cronómetro */
   .modos { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
   .modos label { display: inline-flex; align-items: center; gap: .3rem; font-size: .95rem; color: inherit; }
@@ -92,6 +99,7 @@
   .rol.asistente { background: #f3e8ff; color: #6a1b9a; }
   .detalle { margin-top: .6rem; font-size: .92rem; }
   .detalle summary { color: #0b62c4; cursor: pointer; }
+  .recordados > summary { color: #8a929c; font-size: .85rem; }
 
   /* Avisos (dispositivo pendiente, versión nueva) */
   .pendiente { margin-bottom: .8rem; padding: .9rem 1rem; border: 2px solid #e0a800; background: #fff8db; border-radius: 12px; }
@@ -200,6 +208,7 @@
   Después, al conectar, elegís cuál usar. Si todavía no tenés los datos de Zoom, tocá
   <a href="#" class="tutorialZoom">cómo crear las credenciales</a>.</p>
   <p class="ayuda" id="ayudaApp">¿No podés crear las credenciales? <button type="button" class="enlace usarApp" id="usarApp2">Usar la app de Zoom de esta PC (experimental)</button><button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Para cuando no se pueden crear las credenciales de Zoom. Entrá a la reunión con la aplicación de Zoom de esta PC, como cualquier participante, y abrí Participantes (la ventana de la reunión puede quedar detrás de otras, pero no achicada a la ventanita flotante). Zoom Orador lee esa lista: nombres, manos levantadas y micrófonos. Es experimental: si Zoom cambia su aplicación, puede dejar de funcionar."></button></p>
+  <p class="ayuda" id="ayudaSolo">¿No vas a mostrar participantes? <button type="button" class="enlace" id="usarSolo">Usar solo el cronómetro y los mensajes (sin Zoom)</button></p>
   <ul id="listaCuentas" class="dispositivos"></ul>
   <form id="formConfig">
     <h3 id="tituloCuenta">Agregar una cuenta</h3>
@@ -232,6 +241,14 @@
 
 <!-- Lo que se usa durante la reunión -->
 <div id="controles" hidden>
+  <div class="tarjeta" id="modoPantalla">
+    <h2 id="tituloVista">El orador ve<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Elegí qué ve el orador. “Solo cronómetro” quita la lista de participantes y agranda el reloj: el orador ve nada más que el cronómetro y los mensajes. No desconecta la reunión: al volver a “Participantes”, la lista aparece en el momento. También sirve sin ninguna reunión de Zoom. Un asistente también lo puede cambiar."></button></h2>
+    <span class="selector" role="group" aria-label="El orador ve">
+      <button type="button" id="vistaTodo" aria-pressed="true">👥 Participantes y cronómetro</button>
+      <button type="button" id="vistaSolo" aria-pressed="false">⏱ Solo cronómetro</button>
+    </span>
+    <button type="button" class="enlace" id="conectarIgual" hidden>Conectar la reunión de Zoom</button>
+  </div>
   <div class="principal">
     <div class="tarjeta">
       <h2>Cronómetro<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Lo ven el orador y los asistentes. Cronómetro: cuenta hacia adelante; si le ponés un tiempo asignado, al pasarlo se pone en rojo y destella. Regresiva: cuenta los minutos que elijas. Hora de fin: cuenta hasta una hora del reloj. Si se pasa del tiempo, el orador lo ve en rojo con el exceso (+mm:ss)."></button></h2>
@@ -282,8 +299,14 @@
 
 <!-- Dispositivos: se pliega solo cuando hay una pantalla del orador conectada -->
 <details class="seccion" id="orador" open hidden>
-  <summary><span id="resumenOrador">Oradores: 0 · Asistentes: 0</span><button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Las tablets y teléfonos conectados. Orador: solo ve la lista, el cronómetro y los mensajes. Asistente: además maneja el cronómetro y los mensajes, sin acceso a Zoom. Para sumar uno, tocá “Conectar con QR”, escanealo con ese dispositivo (en el mismo Wi-Fi) y aprobalo acá. Se aprueba una sola vez."></button> <button type="button" class="botonQR" id="abrirQR" title="Mostrar un código QR para conectar un dispositivo">📱 Conectar con QR</button></summary>
+  <summary><span id="resumenOrador">Oradores: 0 · Asistentes: 0</span><button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Las tablets y teléfonos conectados. Orador: solo ve la lista, el cronómetro y los mensajes. Asistente: además maneja el cronómetro y los mensajes, sin acceso a Zoom. Para sumar uno, tocá “Conectar con QR”, escanealo con ese dispositivo (en el mismo Wi-Fi) y aprobalo acá. Se aprueba una sola vez: en la lista se ven los que están conectados ahora, y los demás se recuerdan 45 días desde la última vez que se conectaron."></button> <button type="button" class="botonQR" id="abrirQR" title="Mostrar un código QR para conectar un dispositivo">📱 Conectar con QR</button></summary>
   <ul id="aprobados" class="dispositivos"></ul>
+  <!-- Aprobados que ahora no están conectados: plegados, para que no molesten -->
+  <details class="detalle recordados" id="recordados" hidden>
+    <summary id="resumenRecordados"></summary>
+    <p class="ayuda" id="ayudaRecordados"></p>
+    <ul id="listaRecordados" class="dispositivos"></ul>
+  </details>
   <details class="detalle">
     <summary>Conectar un dispositivo nuevo</summary>
     <p>Dirección (tablet, teléfono o TV de la misma red): <span id="urls"></span>
@@ -347,11 +370,15 @@ async function iniciar() {
   cuentas = info.cuentas || [];
   mostrarCuentas(info.ultima);
   configurado = info.configurado;
-  $('controles').hidden = !info.configurado;
-  if (!info.configurado) { abrirCuentas(); estado('Falta agregar una cuenta de Zoom.'); }
+  // Sin cuentas, el panel igual se usa con "solo cronómetro" o con la app de Zoom
+  const sinCuentaIgual = soloCrono || (zoomActual && zoomActual.modo === 'app');
+  $('controles').hidden = !info.configurado && !sinCuentaIgual;
+  if (!info.configurado && !sinCuentaIgual) { abrirCuentas(); estado('Falta agregar una cuenta de Zoom.'); }
   else if ($('panelCuentas').hidden) mostrarZoom(zoomActual);
 }
 let configurado = false, zoomActual = null, cuentas = [];
+let soloCrono = false;  // el orador ve solo el cronómetro y los mensajes
+let pedirZoom = false;  // con "solo cronómetro" lo de Zoom se esconde, salvo que se lo pida
 iniciar();
 
 // ---- Cuentas de Zoom (una por congregación) ----
@@ -404,10 +431,12 @@ function abrirCuentas() {
   $('panelCuentas').hidden = false;
   $('formReunion').hidden = true;
   $('ayudaInicial').hidden = cuentas.length > 0;
-  $('cerrarCuentas').hidden = cuentas.length === 0;
+  $('ayudaSolo').hidden = cuentas.length > 0 || soloCrono;
+  $('cerrarCuentas').hidden = cuentas.length === 0 && !soloCrono;
 }
 function cerrarCuentas() {
   $('panelCuentas').hidden = true;
+  if (!configurado) pedirZoom = false;
   mostrarZoom(zoomActual);
 }
 function editarCuenta(c) {
@@ -512,7 +541,7 @@ function conectarServidor() {
     // El programa se cierra (Salir): esta ventana se cierra con él
     if (m.tipo === 'cerrar') { window.close(); return; }
     if (m.tipo === 'alerta') { $('llamarAtencion').classList.remove('aviso'); void $('llamarAtencion').offsetWidth; $('llamarAtencion').classList.add('aviso'); return; }
-    if (m.tipo === 'estado') { mostrarControles(m); if (m.zoom) mostrarZoom(m.zoom, m.motorListo, m); }
+    if (m.tipo === 'estado') { mostrarSoloCrono(!!m.soloCrono); mostrarControles(m); if (m.zoom) mostrarZoom(m.zoom, m.motorListo, m); }
   };
   ws.onclose = () => {
     estado('Sin conexión con el programa. Reintentando… (si no vuelve, abrí Zoom Orador de nuevo)');
@@ -529,7 +558,16 @@ const TEXTO_ZOOM = {
   conectado: 'Conectado a la reunión. Enviando la lista al orador. Esta página se puede recargar o cerrar: la reunión sigue.',
   error: 'Error al conectar',
 };
-let modoAppAntes = false, leyoApp = false;
+// Qué ve el orador. Al pasar a "solo cronómetro" el panel esconde lo de Zoom (si no hay una reunión en curso)
+function mostrarSoloCrono(si) {
+  $('vistaTodo').setAttribute('aria-pressed', String(!si));
+  $('vistaSolo').setAttribute('aria-pressed', String(si));
+  if (si === soloCrono) return;
+  soloCrono = si;
+  pedirZoom = false;
+  if (si) $('panelCuentas').hidden = true;
+}
+let sinCuentaAntes = false, leyoApp = false;
 // Modo app de Zoom: si no se puede leer la lista, aviso bien visible (la pantalla del orador queda sin participantes)
 function mostrarAvisoApp(detalle) {
   const caja = $('avisoApp');
@@ -544,17 +582,22 @@ function mostrarZoom(z, motorListo, m) {
   if (!z) return;
   zoomActual = z;
   const modoApp = z.modo === 'app';
-  // Sin cuentas cargadas, el panel se usa igual con la app de Zoom (modo experimental)
+  // Sin cuentas cargadas, el panel se usa igual con la app de Zoom (modo experimental) o con "solo cronómetro"
+  const sinCuentaIgual = modoApp || soloCrono;
   if (!configurado) {
-    $('controles').hidden = !modoApp;
-    if (!modoApp) { if (modoAppAntes) abrirCuentas(); modoAppAntes = false; leyoApp = false; $('avisoApp').hidden = true; return; }
+    $('controles').hidden = !sinCuentaIgual;
+    if (!sinCuentaIgual) {
+      if (sinCuentaAntes) { abrirCuentas(); estado('Falta agregar una cuenta de Zoom.'); }
+      sinCuentaAntes = false; leyoApp = false; $('avisoApp').hidden = true; $('enReunionCtrl').hidden = true; return;
+    }
   }
-  modoAppAntes = modoApp;
+  sinCuentaAntes = sinCuentaIgual;
   if (!modoApp) leyoApp = false;
-  // Mientras arranca ("Buscando…") no hace falta alarmar
-  mostrarAvisoApp(modoApp && z.estado !== 'conectado' && !/^Buscando/.test(z.detalle || '') ? z.detalle : '');
+  // Mientras arranca ("Buscando…"), o si el orador no está viendo la lista, no hace falta alarmar
+  mostrarAvisoApp(modoApp && !soloCrono && z.estado !== 'conectado' && !/^Buscando/.test(z.detalle || '') ? z.detalle : '');
   const enCurso = z.estado === 'conectado' || z.estado === 'conectando' || z.estado === 'esperando';
-  $('formReunion').hidden = enCurso || !$('panelCuentas').hidden;
+  $('formReunion').hidden = enCurso || !$('panelCuentas').hidden || !configurado || (soloCrono && !pedirZoom);
+  $('conectarIgual').hidden = !soloCrono || enCurso || pedirZoom;
   if (enCurso) $('panelCuentas').hidden = true;
   $('enReunionCtrl').hidden = !enCurso;
   let t = (TEXTO_ZOOM[z.estado] || z.estado) + (z.detalle ? ': ' + z.detalle : '');
@@ -563,6 +606,11 @@ function mostrarZoom(z, motorListo, m) {
   if (motorListo === false && z.estado === 'desconectado') t = 'Iniciando el motor de Zoom…';
   if (modoApp && z.estado === 'conectado') t = `App de Zoom (experimental) · leyendo ${(m && m.participantes || []).length} participantes`;
   else if (modoApp) t = `App de Zoom (experimental) · ${z.detalle || 'esperando'}`;
+  if (soloCrono) {
+    const cuantos = ` (${(m && m.participantes || []).length} participantes)`;
+    if (z.estado === 'conectado') t = `${z.cuenta ? z.cuenta + ' · ' : ''}Conectado a la reunión${cuantos}. El orador ve solo el cronómetro.`;
+    else if (z.estado === 'desconectado' && !pedirZoom) t = 'Solo cronómetro, sin reunión de Zoom.' + (z.detalle ? ` (${z.detalle})` : '');
+  }
   estado(t);
 }
 
@@ -642,14 +690,14 @@ function mostrarDispositivos(d) {
   // El título empieza siempre igual: así el ícono de la bandeja encuentra esta ventana
   document.title = pendientes.length ? `Zoom Orador · (${pendientes.length}) dispositivo esperando` : 'Zoom Orador';
 
-  // Lista compacta: conectados primero; de cada uno, nombre, rol, código, IP y tipo de aparato
-  const orden = aprobados.slice().sort((a, b) => (b.conectado - a.conectado) || a.rol.localeCompare(b.rol) || a.nombre.localeCompare(b.nombre, 'es'));
-  $('aprobados').replaceChildren(...(orden.length ? orden.map(a => el('li', { className: a.conectado ? '' : 'apagado',
+  // A la vista, solo los conectados; los demás aprobados quedan plegados en "recordados". De cada uno, nombre, rol, código, IP y tipo de aparato
+  const orden = aprobados.slice().sort((a, b) => a.rol.localeCompare(b.rol) || a.nombre.localeCompare(b.nombre, 'es'));
+  const ficha = a => el('li', { className: a.conectado ? '' : 'apagado',
       title: `Código ${a.codigo} · ${a.equipo || ''} · IP ${a.ip}` },
     el('span', { className: a.conectado ? 'enlinea' : 'fuera', textContent: a.conectado ? '● ' : '○ ' }),
     el('span', { className: 'nombreDisp', textContent: a.nombre + ' ' }),
     el('span', { className: `rol ${a.rol}`, textContent: a.rol === 'asistente' ? 'Asistente' : 'Orador' }),
-    el('span', { className: 'equipo', textContent: ` ${a.codigo} · ${a.ip} ` }),
+    el('span', { className: 'equipo', textContent: a.conectado ? ` ${a.codigo} · ${a.ip} ` : ` ${a.codigo} · ${ultimaVez(a.visto)} ` }),
     el('button', { type: 'button', textContent: 'Cambiar nombre',
       onclick: () => {
         const n = prompt(`Nombre del dispositivo (ahora: ${a.nombre}):`, a.nombre);
@@ -659,7 +707,20 @@ function mostrarDispositivos(d) {
       onclick: () => enviar({ tipo: 'dispositivo', accion: 'cambiarRol', id: a.id, rol: a.rol === 'asistente' ? 'orador' : 'asistente' }) }),
     el('button', { type: 'button', textContent: 'Quitar',
       onclick: () => { if (confirm(`¿Quitar «${a.nombre}»? Se le cierra la sesión y, para volver, tendrá que pedir acceso de nuevo.`)) enviar({ tipo: 'dispositivo', accion: 'quitar', id: a.id }); } }),
-  )) : [el('li', { textContent: 'Ningún dispositivo aprobado todavía.' })]));
+  );
+  const conectados = orden.filter(a => a.conectado);
+  const recordados = orden.filter(a => !a.conectado).sort((a, b) => Date.parse(b.visto) - Date.parse(a.visto)); // los más recientes primero
+  $('aprobados').replaceChildren(...(conectados.length ? conectados.map(ficha) : [el('li', { textContent: 'Ningún dispositivo conectado en este momento.' })]));
+  $('recordados').hidden = !recordados.length;
+  $('resumenRecordados').textContent = `Recordados, sin conectar (${recordados.length})`;
+  $('ayudaRecordados').textContent = `Entran solos cuando se vuelven a conectar. Si pasan ${d.diasRecuerdo} días sin conectarse, se olvidan y hay que aprobarlos de nuevo.`;
+  $('listaRecordados').replaceChildren(...recordados.map(ficha));
+}
+// "hoy", "ayer", "hace 6 días": por día del calendario, no por horas
+function ultimaVez(visto) {
+  const dia = f => new Date(f).setHours(0, 0, 0, 0);
+  const dias = Math.round((dia(Date.now()) - dia(visto)) / 86400000);
+  return 'última vez ' + (dias <= 0 ? 'hoy' : dias === 1 ? 'ayer' : `hace ${dias} días`);
 }
 
 // La IP de esta PC cambió desde la última vez: los dispositivos tienen que volver a conectarse
@@ -670,7 +731,7 @@ function mostrarCambioIP(c) {
   if (caja.hidden || caja.childElementCount) return;
   caja.append(
     el('b', { textContent: `La dirección de esta PC cambió (antes ${c.antes}, ahora ${c.ahora}).` }),
-    el('div', { textContent: 'Las tablets y teléfonos ya aprobados no la van a encontrar: hay que volver a escanear el código QR en cada uno y aprobarlos de nuevo (y quitar los viejos de la lista). Para que no vuelva a pasar, pedí a quien maneja el router que le reserve una IP fija a esta PC.' }),
+    el('div', { textContent: 'Las tablets y teléfonos ya aprobados no la van a encontrar: hay que volver a escanear el código QR en cada uno y aprobarlos de nuevo. Para que no vuelva a pasar, pedí a quien maneja el router que le reserve una IP fija a esta PC.' }),
     el('button', { type: 'button', textContent: 'Entendido', style: 'margin-top:.5rem', onclick: () => { cambioIPVisto = true; caja.hidden = true; } }),
   );
 }
@@ -818,6 +879,14 @@ $('buscarActualizacion').onclick = () => enviar({ tipo: 'actualizacion', accion:
 
 // Salir de la reunión (el motor sale; esta página sigue funcionando)
 $('salir').onclick = () => enviar({ tipo: 'zoom', accion: 'salir' });
+// Qué ve el orador: con participantes o solo el cronómetro (con o sin reunión)
+$('vistaTodo').onclick = () => enviar({ tipo: 'soloCrono', valor: false });
+$('vistaSolo').onclick = () => enviar({ tipo: 'soloCrono', valor: true });
+$('usarSolo').onclick = () => {
+  if (!ws || ws.readyState !== 1) return estado('Sin conexión con el programa. Abrí Zoom Orador de nuevo.');
+  enviar({ tipo: 'soloCrono', valor: true });
+};
+$('conectarIgual').onclick = () => { pedirZoom = true; if (!configurado) abrirCuentas(); mostrarZoom(zoomActual); };
 document.querySelectorAll('.usarApp').forEach(b => b.onclick = () => {
   if (!ws || ws.readyState !== 1) return estado('Sin conexión con el programa. Abrí Zoom Orador de nuevo.');
   enviar({ tipo: 'zoom', accion: 'conectar', modo: 'app' });
@@ -882,6 +951,7 @@ $('formReunion').onsubmit = e => {
     { sel: '#formReunion', t: 'Conectar la reunión', p: ['Elegí la congregación, poné el número y el código de la reunión y tocá Conectar.', 'Si hay sala de espera, admití a "Panel orador" desde Zoom.'], o: 'Con la cuenta cargada, acá vas a conectar la reunión: elegís la congregación, ponés el número y el código de la reunión y tocás Conectar.',
       // Ya conectado: el formulario no está; se señala el botón para desconectarse
       alt: '#salir', ap: ['Ya estás conectado a una reunión. Para conectar otra, primero tocá "Desconectar de la reunión": ahí vuelven a aparecer la congregación, el número y el código.'] },
+    { sel: '#modoPantalla', t: 'Qué ve el orador', p: ['Si en una asignación no hacen falta los participantes, tocá "Solo cronómetro": el orador ve nada más que el reloj, en grande, y los mensajes. La reunión sigue conectada y la lista vuelve en el momento.', 'También podés usarlo así sin conectar ninguna reunión.'] },
     { sel: '#controles .principal .tarjeta', t: 'Cronómetro', p: ['Se maneja desde acá o desde un asistente. El orador lo ve grande, y en rojo si se pasa del tiempo.'], o: 'Cuando haya una cuenta cargada, acá vas a tener el cronómetro para el orador: hacia adelante, regresivo o hasta una hora.' },
     { sel: '#formMensaje', t: 'Mensajes al orador', p: ['Escribí un mensaje corto y aparece en la pantalla del orador, destacado 10 segundos. "Llamar la atención" hace destellar su pantalla en rojo.'], o: 'También vas a poder mandarle mensajes cortos al orador y llamarle la atención con un destello.' },
     { sel: '#orador', t: 'Tablets y teléfonos', p: ['Con "Conectar con QR" sumás un dispositivo: lo escanea con la cámara (en el mismo Wi-Fi), le ponés un nombre y lo aprobás como orador o asistente.', 'Acá ves cuáles están conectados y podés cambiarles el nombre, el rol o quitarlos.'] },

@@ -129,6 +129,15 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
   conexión WS tiene 'error' en `conVersion`; todo `spawn` necesita su 'error'. Con `--fondo`, `uncaughtException` →
   `reabrir()`: guarda `en-curso.json` (zoomDeseado, crono, mensaje, modo app), abre otra copia con `ZO_CAIDAS` (momentos) y
   esa lo retoma en `recuperar()`; máx. 3 en 5 min. Modo app: nombres repetidos se numeran (los que tienen mano primero).
+- 1.10.0 "Solo cronómetro": `soloCrono` compartido (orden `{tipo:'soloCrono',valor}`, puente y asistente; el orador no). No toca Zoom ni
+  lo conecta/desconecta; momentáneo (no va en `ajustes`; sí en `en-curso.json`). Orador: clase `.solo` en `#vistaOrador` (reloj base 26vw;
+  `ajustarCrono()` ahí mide también el alto) y `.destacando` mientras está el cuadro del mensaje (reloj arriba, sin tapar);
+  `achicarHastaEntrar()` para mensajes largos. Puente: `#modoPantalla`; con `soloCrono` y sin reunión esconde lo de Zoom salvo `pedirZoom`.
+  Funciona sin cuentas: perfil de ajustes propio 'crono' (`config.ajustesCrono`, ver `PERFILES_PROPIOS`). En modo app no se alerta si se deja
+  de leer mientras no se ve la lista (`appSinLeer`): se alerta al volver a mostrarla.
+  Dispositivos: `a.visto` (última conexión, margen 1 h) en `dispositivos.json`; `olvidarViejos()` a los `DIAS_RECUERDO` (45) → pasa a
+  `dispositivos-anteriores.json`. El panel muestra conectados; el resto en `#recordados`, plegado. El id del dispositivo se repite en la
+  cookie `zo_id` (la escribe la página, la renueva `renovarIdentidad()`), porque Safari borra localStorage a los ~7 días sin uso; no da acceso.
 - Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`, `ZO_CONSOLA=1`, `SIN_BANDEJA=1`.
 
 ## Cómo probar (lecciones aprendidas)
@@ -138,6 +147,8 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
 - Pruebas reales con Edge headless (`--ignore-certificate-errors --remote-debugging-port`) por CDP,
   un `--user-data-dir` distinto por "dispositivo". Arrancarlos con `about:blank` (si no, hay pendientes extra).
 - Páginas de dispositivos: sintaxis compatible ES2016 (verificar con acorn); polyfills en un script ES5 aparte.
+- En Linux (sesión en la nube): `SIN_MOTOR=1 NO_ABRIR=1` y un WS a `/ws?rol=motor` (Origin localhost) que mande `zoomEstado` y `lista`; para
+  probar la red (HTTPS) hace falta una IP privada: `unshare -n` + un par veth con una 192.168.x.x.
 - Cerrar al final pestañas del navegador integrado: si queda una en `/puente` ocupa conexiones.
 
 ## A tener en cuenta

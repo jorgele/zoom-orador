@@ -252,12 +252,21 @@ const diagPorIP = new Map(); // mensajes de diagnóstico por dirección en el ú
 // scripts de afuera ni mandar datos a otro lugar que no sea esta PC.
 const CSP_RED = host => "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; " +
   `connect-src 'self' wss://${host}; img-src 'self' data:; media-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+// Identificador del dispositivo, repetido en una cookie: Safari (iPhone, iPad) borra lo que una página
+// guarda en el navegador si no se la usa en unos 7 días, y el dispositivo dejaría de ser reconocido.
+// Las cookies que pone el servidor no tienen ese límite: la escribe la página y acá se renueva.
+// Solo le sirve a la página para recordar quién es: el servidor no la usa para dar acceso.
+function renovarIdentidad(req, res) {
+  const m = /(?:^|;\s*)zo_id=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '');
+  if (m) res.setHeader('Set-Cookie', `zo_id=${m[1]}; Path=/; Max-Age=${400 * 86400}; Secure; SameSite=Strict`);
+}
 function atenderRed(req, res) {
   if (hostValido(req.headers.host, PORT_SEGURO)) res.setHeader('Content-Security-Policy', CSP_RED(req.headers.host));
   if (!desdeRedLocal(req) || !hostValido(req.headers.host, PORT_SEGURO)) {
     registro(`Página rechazada (host ${req.headers.host}) desde ${req.socket.remoteAddress}`);
     return prohibido(res, 'Dirección no permitida');
   }
+  renovarIdentidad(req, res);
   const url = leerRuta(req);
   if (!url) return responder(res, 400, 'text/plain; charset=utf-8', 'Dirección no válida');
   if (url.pathname === '/' || url.pathname === '/asistente') {
@@ -424,22 +433,25 @@ function limpiarParticipantes(lista) {
 // Tamaños, hora actual y cronómetro (modo, minutos, hora de fin, tiempo asignado) se guardan en
 // privado/config.json para cada "perfil": cada cuenta de Zoom (cuenta.ajustes) y el modo experimental
 // de la app de Zoom, que cuenta como una más (config.ajustesApp). Sobreviven a reinicios y actualizaciones.
-// Al arrancar se aplican los del último perfil usado (config.ultimoPerfil: id de cuenta o 'app').
+// Quien usa solo el cronómetro, sin haber conectado nunca Zoom, tiene los suyos (config.ajustesCrono).
+// Al arrancar se aplican los del último perfil usado (config.ultimoPerfil: id de cuenta, 'app' o 'crono').
+const PERFILES_PROPIOS = { app: 'ajustesApp', crono: 'ajustesCrono' }; // los que no son una cuenta → dónde se guardan
 let perfilAjustes = '';
 let esperaAjustes = null;
 function guardarAjustes(ahora = false) {
   const guardar = () => {
     esperaAjustes = null;
     const config = leerConfig();
-    const cuenta = perfilAjustes === 'app' ? null : buscarCuenta(config, perfilAjustes);
-    if (perfilAjustes !== 'app' && !cuenta) return;
-    const antes = (cuenta ? cuenta.ajustes : config.ajustesApp) || {};
+    const propio = PERFILES_PROPIOS[perfilAjustes];
+    const cuenta = propio ? null : buscarCuenta(config, perfilAjustes);
+    if (!propio && !cuenta) return;
+    const antes = (cuenta ? cuenta.ajustes : config[propio]) || {};
     const ajustes = {
       escala, escalaCrono, horaActual, modo: crono.modo, hora: crono.hora, objetivo: Math.round(crono.objetivo / 1000),
       // en modo "hora de fin" la duración se calcula sola: se guardan los minutos de la regresiva
       minutos: crono.modo === 'reg' ? Math.round(crono.duracion / 60000) : (antes.minutos || 10),
     };
-    if (cuenta) cuenta.ajustes = ajustes; else config.ajustesApp = ajustes;
+    if (cuenta) cuenta.ajustes = ajustes; else config[propio] = ajustes;
     config.ultimoPerfil = perfilAjustes;
     guardarConfig(config);
   };
@@ -464,6 +476,10 @@ function aplicarAjustes(a) {
 let escala = 1;      // tamaño de letra de la lista en las pantallas del orador (compartido: 0.5 a 3)
 let escalaCrono = 1; // tamaño del cronómetro en las pantallas del orador (compartido: 0.5 a 3)
 let horaActual = false; // mostrar la hora actual debajo del cronómetro del orador (compartido)
+// Solo cronómetro: las pantallas del orador muestran el cronómetro y los mensajes, sin los participantes.
+// No toca la conexión con Zoom (la lista vuelve en el acto) y sirve igual sin ninguna reunión. Es del
+// momento, como el mensaje: no se guarda en los ajustes; al abrir el programa se ven los participantes.
+let soloCrono = false;
 
 // Tiempo asignado en segundos (0 a 24 h); cualquier otra cosa = sin objetivo
 const segundosObjetivo = v => { const n = Math.round(Number(v)); return n > 0 && n <= 24 * 3600 ? n : 0; };
@@ -475,13 +491,14 @@ function cambiarPerfil(perfil) {
   guardarAjustes(true);
   perfilAjustes = perfil;
   const config = leerConfig();
-  const cuenta = perfil === 'app' ? null : buscarCuenta(config, perfil);
-  aplicarAjustes(cuenta ? cuenta.ajustes : perfil === 'app' ? config.ajustesApp : null);
+  const propio = PERFILES_PROPIOS[perfil];
+  const cuenta = propio ? null : buscarCuenta(config, perfil);
+  aplicarAjustes(propio ? config[propio] : cuenta ? cuenta.ajustes : null);
   if (config.ultimoPerfil !== perfil) { config.ultimoPerfil = perfil; guardarConfig(config); }
 }
 {
   const config = leerConfig();
-  const ultimo = config.ultimoPerfil === 'app' || buscarCuenta(config, config.ultimoPerfil || '') ? config.ultimoPerfil
+  const ultimo = PERFILES_PROPIOS[config.ultimoPerfil] || buscarCuenta(config, config.ultimoPerfil || '') ? config.ultimoPerfil
     : (buscarCuenta(config, config.ultima || '') ? config.ultima : '');
   if (ultimo) cambiarPerfil(ultimo);
 }
@@ -528,6 +545,29 @@ function recordarAnterior(a) {
     ...anteriores.filter(x => x.huella !== a.huella)].slice(0, 50);
   guardarJSON(ARCHIVO_ANTERIORES, anteriores, registro);
 }
+// Los aprobados no son eternos: se recuerdan mientras no pasen DIAS_RECUERDO sin conectarse. Al volver
+// antes entran solos; después tienen que pedir acceso de nuevo (con su nombre y su rol ya propuestos).
+// a.visto = última vez que estuvo conectado (con una hora de margen, para no escribir a cada rato).
+const DIAS_RECUERDO = 45;
+if (aprobados.some(a => !Date.parse(a.visto))) { // versiones anteriores a la 1.10.0: el plazo empieza a correr ahora
+  for (const a of aprobados) if (!Date.parse(a.visto)) a.visto = new Date().toISOString();
+  guardarAprobados();
+}
+function marcarVisto(huella) {
+  const a = aprobados.find(x => x.huella === huella);
+  if (!a || Math.abs(Date.now() - Date.parse(a.visto)) < 3600000) return;
+  a.visto = new Date().toISOString();
+  guardarAprobados();
+}
+function olvidarViejos() {
+  const conectados = new Set([...clientes].map(w => w.huella));
+  const viejos = aprobados.filter(a => !conectados.has(a.huella) && Date.now() - Date.parse(a.visto) > DIAS_RECUERDO * 86400000);
+  if (!viejos.length) return;
+  aprobados = aprobados.filter(a => !viejos.includes(a));
+  guardarAprobados();
+  for (const a of viejos) { recordarAnterior(a); registro(`Olvidado: ${a.nombre} (más de ${DIAS_RECUERDO} días sin conectarse)`); }
+  avisarPuente();
+}
 const huellaDe = id => crypto.createHash('sha256').update(id).digest('hex');
 // Código de 4 cifras que se ve en ambas pantallas, para saber qué dispositivo se aprueba
 const codigoDe = h => String(parseInt(h.slice(0, 8), 16) % 10000).padStart(4, '0');
@@ -540,6 +580,7 @@ const pendientes = new Map(); // clave → { ws, huella, nombre (propuesto), equ
 const rechazados = new Set(); // huellas rechazadas mientras el programa está abierto
 const MAX_PENDIENTES = 10;      // en total
 const MAX_PENDIENTES_POR_IP = 2; // así nadie puede ocupar todos los lugares de espera
+setInterval(olvidarViejos, 3600000);
 const contar = rol => [...clientes].filter(w => w.rol === rol).length;
 
 const estado = () => ({
@@ -556,6 +597,7 @@ const estado = () => ({
   escala,
   escalaCrono,
   horaActual,
+  soloCrono,
 });
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
@@ -576,8 +618,9 @@ function avisarPuente() {
       pendientes: [...pendientes].map(([clave, p]) => ({ clave, nombre: p.nombre, equipo: p.equipo, ip: p.ip, codigo: p.codigo, anterior: p.anterior })),
       aprobados: aprobados.map(a => ({
         id: idPublico(a), rol: a.rol, nombre: a.nombre, equipo: a.equipo, ip: conectados.get(a.huella) || a.ip, desde: a.desde, conectado: conectados.has(a.huella),
-        codigo: codigoDe(a.huella),
+        codigo: codigoDe(a.huella), visto: a.visto,
       })),
+      diasRecuerdo: DIAS_RECUERDO,
     },
     cambioIP,
     zoom, motorListo: !!(motorWs && motorWs.readyState === 1),
@@ -599,7 +642,7 @@ function procesarDispositivo(m) {
   if (m.accion === 'aceptar' && p && ROLES.includes(m.rol)) {
     pendientes.delete(m.clave);
     const nombre = nombreDisp(m.nombre) || p.nombre || p.equipo;
-    aprobados.push({ huella: p.huella, rol: m.rol, nombre, equipo: p.equipo, ip: p.ip, desde: new Date().toISOString() });
+    aprobados.push({ huella: p.huella, rol: m.rol, nombre, equipo: p.equipo, ip: p.ip, desde: new Date().toISOString(), visto: new Date().toISOString() });
     guardarAprobados();
     Object.assign(p.ws, { rol: m.rol, nombre });
     registro(`Aprobado como ${m.rol}: ${nombre} (${p.equipo}, ${p.ip})`);
@@ -691,6 +734,18 @@ function procesarOrden(m) {
       horaActual = m.valor === true;
       guardarAjustes();
       break;
+    case 'soloCrono': {
+      // Solo cronómetro (sin participantes) o la pantalla completa del orador
+      const valor = m.valor === true;
+      if (valor === soloCrono) return;
+      soloCrono = valor;
+      registro(soloCrono ? 'Pantalla del orador: solo cronómetro' : 'Pantalla del orador: participantes y cronómetro');
+      if (soloCrono && !perfilAjustes) cambiarPerfil('crono'); // sin cuentas: los ajustes también se guardan
+      // Sin la lista a la vista no hace falta avisar que no se puede leer; al volver a mostrarla, sí
+      if (soloCrono) clearInterval(repetirAlertaApp);
+      else if (appSinLeer) alertarApp(zoom.detalle);
+      break;
+    }
     case 'destacar':
       // Volver a destacar el mensaje actual en las pantallas del orador (aviso de un momento)
       if (!mensaje) return;
@@ -798,8 +853,9 @@ function usarAppZoom() {
       if (nuevo.estado !== zoom.estado || nuevo.detalle !== zoom.detalle) registro(`App de Zoom: ${nuevo.estado}${nuevo.detalle ? ' (' + nuevo.detalle + ')' : ''}`);
       // Se estaba leyendo y se dejó de poder (ventana achicada, Participantes cerrado, Zoom cerrado):
       // la pantalla del orador queda sin lista, así que se avisa también desde el ícono junto al reloj
-      if (zoom.estado === 'conectado' && !ok) alertarApp(nuevo.detalle);
-      if (ok) clearInterval(repetirAlertaApp);
+      // (con "solo cronómetro" nadie está viendo la lista: se avisa recién al volver a mostrarla)
+      if (zoom.estado === 'conectado' && !ok) { appSinLeer = true; if (!soloCrono) alertarApp(nuevo.detalle); }
+      if (ok) { appSinLeer = false; clearInterval(repetirAlertaApp); }
       zoom = nuevo;
       procesarOrden({ tipo: 'lista', conectado: ok, participantes });
     },
@@ -808,7 +864,7 @@ function usarAppZoom() {
 }
 // Se dejó de leer la reunión: notificación de Windows y el panel al frente (restaurado o abierto).
 // Mientras siga sin leerse, la notificación se repite cada minuto.
-let repetirAlertaApp = null;
+let repetirAlertaApp = null, appSinLeer = false; // appSinLeer: se estaba leyendo y se dejó de poder
 function alertarApp(detalle) {
   const texto = `Dejó de leer la reunión: ${detalle}.`;
   if (bandeja) bandeja.enviar('alerta ' + texto);
@@ -821,6 +877,7 @@ function alertarApp(detalle) {
 }
 function dejarAppZoom() {
   clearInterval(repetirAlertaApp);
+  appSinLeer = false;
   if (!lectorApp) return;
   lectorApp.detener(); lectorApp = null;
   registro('Dejar de usar la app de Zoom');
@@ -984,16 +1041,18 @@ setInterval(() => {
 
 const quien = ws => `${ws.rol || 'dispositivo'} · código ${ws.huella ? codigoDe(ws.huella) : '?'} · ${ws.nombre || '?'} (${ws.ip || ws.ipRemota || '?'}:${ws.puerto || '?'})`;
 
-// Lo único que puede ordenar un asistente: cronómetro y mensajes
-const ORDENES_ASISTENTE = ['crono', 'mensaje', 'borrarMensaje', 'alerta', 'escala', 'destacar', 'horaActual'];
+// Lo único que puede ordenar un asistente: cronómetro, mensajes y qué se ve en la pantalla del orador
+const ORDENES_ASISTENTE = ['crono', 'mensaje', 'borrarMensaje', 'alerta', 'escala', 'destacar', 'horaActual', 'soloCrono'];
 
 function admitir(ws) {
   // Primero se le dice al dispositivo en qué rol entra: la página muestra esa vista
   ws.send(JSON.stringify({ tipo: 'rol', rol: ws.rol, codigo: codigoDe(ws.huella), nombre: ws.nombre, servidor: NOMBRE_PC }));
   clientes.add(ws);
+  marcarVisto(ws.huella);
   registro(`Conectado: ${quien(ws)}`);
   ws.on('close', (codigo, motivo) => {
     clientes.delete(ws);
+    marcarVisto(ws.huella);
     registro(`Desconectado: ${quien(ws)} (código ${codigo}${motivo && motivo.length ? ', ' + motivo : ''})`);
     repartir();
   });
@@ -1039,6 +1098,7 @@ function conectarDispositivo(ws, req, esEstaPC) {
 
     // La propia PC del anfitrión no necesita aprobación (vista de prueba de cualquiera de los dos roles)
     if (esEstaPC) { Object.assign(ws, { rol: ROLES.includes(m.vista) ? m.vista : 'orador', nombre: 'Esta PC' }); return admitir(ws); }
+    olvidarViejos();
     const aprobado = aprobados.find(a => a.huella === huella);
     if (aprobado) { Object.assign(ws, { rol: aprobado.rol, nombre: aprobado.nombre }); return admitir(ws); }
     if (rechazados.has(huella)) { ws.send(JSON.stringify({ tipo: 'rechazado' })); return ws.close(); }
@@ -1165,7 +1225,7 @@ function actualizarBandeja() {
   let texto = zoom.estado === 'conectado' ? `${zoom.cuenta ? zoom.cuenta + ': ' : ''}en la reunión (${lista.participantes.length} participantes)`
     : enCurso ? 'Conectando a Zoom…'
     : zoom.estado === 'error' ? 'Error al conectar con Zoom'
-    : 'Sin reunión';
+    : soloCrono ? 'Solo cronómetro' : 'Sin reunión';
   if (pendientes.size) texto = `Dispositivo esperando aprobación · ${texto}`;
   bandeja.enviar(`estado ${texto}`);
   bandeja.enviar(`reunion ${enCurso ? 1 : 0}`);
@@ -1271,7 +1331,7 @@ function revisarIP() {
 
 // ---- Reabrirse solo después de un error inesperado ----
 // El programa en segundo plano no tiene quien lo vuelva a abrir: antes de cerrarse guarda lo que estaba
-// en curso (reunión, cronómetro y mensaje) y abre otra copia, que lo retoma. Los dispositivos y el panel
+// en curso (reunión, cronómetro, mensaje y si se ve solo el cronómetro) y abre otra copia, que lo retoma. Los dispositivos y el panel
 // se reconectan solos. Como mucho 3 veces en 5 minutos: si el error se repite, no queda dando vueltas.
 const ARCHIVO_EN_CURSO = path.join(PRIVADO, 'en-curso.json');
 const MAX_CAIDAS = 3, VENTANA_CAIDAS = 5 * 60000;
@@ -1286,7 +1346,7 @@ function reabrir(e) {
     process.exit(1);
   }
   try {
-    fs.writeFileSync(ARCHIVO_EN_CURSO, JSON.stringify({ momento: Date.now(), zoomDeseado, cuenta: zoom.cuenta, app: !!lectorApp, crono, mensaje }));
+    fs.writeFileSync(ARCHIVO_EN_CURSO, JSON.stringify({ momento: Date.now(), zoomDeseado, cuenta: zoom.cuenta, app: !!lectorApp, crono, mensaje, soloCrono }));
   } catch { /* se reabre sin retomar */ }
   try {
     const hijo = spawn(process.execPath, [process.argv[1], '--fondo'], { detached: true, stdio: 'ignore', windowsHide: true, cwd: CARPETA,
@@ -1303,6 +1363,7 @@ function recuperar() {
   if (!r || !CAIDAS.length || !(Date.now() - r.momento < VENTANA_CAIDAS)) return;
   if (r.crono) Object.assign(crono, r.crono);
   mensaje = r.mensaje || null;
+  soloCrono = r.soloCrono === true;
   if (r.app) usarAppZoom();
   else if (r.zoomDeseado) {
     // El motor entra solo a la reunión en cuanto se conecta (ver conectarMotor)
@@ -1314,6 +1375,7 @@ function recuperar() {
 const servidores = [];
 async function iniciar() {
   certificado = await obtenerCertificado();
+  olvidarViejos();
   revisarIP();
   recuperar();
 

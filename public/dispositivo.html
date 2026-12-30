@@ -101,6 +101,21 @@
              font-size: calc(1.6rem * var(--escala)); font-size: calc(clamp(1.3rem, 2.6vw, 2.4rem) * var(--escala));
              line-height: 1.25; overflow-wrap: break-word; overflow-y: auto; }
 
+  /* SOLO CRONÓMETRO: sin la lista, el reloj ocupa toda la pantalla y el mensaje va debajo, más grande.
+     ajustarCrono() achica el bloque si no entra (a lo ancho o a lo alto). */
+  .solo #participantes { display: none; }
+  .solo #oradorCuerpo { flex-direction: column; }
+  .solo #lateral { flex: 1 1 0; flex-direction: column; border: 0; }
+  .solo #crono { flex: 1 1 0; min-height: 0; padding: 1rem; }
+  .solo #reloj, .solo #reloj.largo { font-size: calc(26vw * var(--escalaCrono)); }
+  .solo #cronoEstado { margin-top: 1.5vh; font-size: calc(26vw * .13 * var(--escalaCrono)); }
+  .solo #horaActual { margin-top: 3vh; font-size: calc(26vw * .4 * var(--escalaCrono)); }
+  .solo #mensaje { flex: 0 0 auto; max-height: 45%; margin: 0 1rem 1rem; padding: 1.2rem 4rem; text-align: center;
+                   font-size: calc(2.2rem * var(--escala)); font-size: calc(clamp(1.7rem, 4.4vw, 4.5rem) * var(--escala)); }
+  /* Mensaje destacado en este modo: el reloj se corre arriba y se sigue viendo entero */
+  .solo.destacando #lateral { flex: 0 0 45%; }
+  .solo.destacando #mensaje { display: none; }
+
   /* Mensaje DESTACADO: cuadro flotante grande, deja ver solo las dos primeras filas de la lista */
   #mensajeFlotante { position: fixed; z-index: 14; left: 3vw; right: 3vw; bottom: 3vh; top: 30vh;
                      display: flex; flex-direction: column; justify-content: center; padding: 2.5vh 4vw;
@@ -139,6 +154,12 @@
   .caja h2 { margin: 0 0 .6rem; font-size: 1.05rem; color: #ccc; font-weight: 600; }
   .modos { display: flex; flex-wrap: wrap; }
   .modos label { margin: .2rem 1rem .2rem 0; }
+  /* Qué ve el orador: con participantes o solo el cronómetro */
+  .selector { display: flex; margin-top: .3rem; padding: .25rem; background: #1c1c1c; border-radius: 12px; }
+  .selector button { flex: 1; font-size: 1rem; padding: .6rem .3rem; border: 0; border-radius: 9px; background: none; color: #aaa; cursor: pointer; }
+  .selector button[aria-pressed=true] { background: #2663a5; color: #fff; font-weight: 600; }
+  .selector button:disabled { opacity: .4; cursor: default; }
+  .tituloSelector { margin-top: .2rem; color: #aaa; font-size: .95rem; }
   .campo { margin-top: .7rem; }
   .caja input[type=number], .caja input[type=time], .caja input[type=text] {
     font-size: 1.1rem; padding: .55rem; border-radius: 8px; border: 1px solid #444; background: #222; color: #eee; }
@@ -288,6 +309,12 @@
     <span><span id="aResumen">—</span><button type="button" class="botonAjustesAsist" id="botonAjustesA" title="Ajustes de este dispositivo" aria-label="Ajustes de este dispositivo">⚙</button></span>
   </div>
 
+  <div class="tituloSelector" id="tituloVista">El orador ve:</div>
+  <div class="selector" role="group" aria-labelledby="tituloVista">
+    <button type="button" class="control" id="aVistaTodo" aria-pressed="true">👥 Participantes</button>
+    <button type="button" class="control" id="aVistaSolo" aria-pressed="false">⏱ Solo cronómetro</button>
+  </div>
+
   <div class="caja">
     <h2>Cronómetro</h2>
     <div class="modos">
@@ -411,13 +438,20 @@ const $ = id => document.getElementById(id);
 // ==================================================================
 // Identidad de este dispositivo: un identificador secreto al azar guardado en este
 // navegador. El anfitrión lo aprueba una vez y le asigna un rol (orador o asistente).
+// Se repite en una cookie, porque Safari borra lo guardado por la página si no se la usa en unos días.
 // ==================================================================
 function idDispositivo() {
   let id = localStorage.getItem('orador_dispositivo');
+  const cookie = (/(?:^|;\s*)zo_id=([a-f0-9]{64})(?:;|$)/.exec(document.cookie) || [])[1];
+  if (!/^[a-f0-9]{64}$/.test(id || '') && cookie) {
+    id = cookie;
+    localStorage.setItem('orador_dispositivo', id);
+  }
   if (!/^[a-f0-9]{64}$/.test(id || '')) {
     id = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
     localStorage.setItem('orador_dispositivo', id);
   }
+  if (cookie !== id && location.protocol === 'https:') document.cookie = `zo_id=${id}; path=/; max-age=${400 * 86400}; secure; samesite=strict`;
   return id;
 }
 function nombreDispositivo() {
@@ -515,7 +549,6 @@ setInterval(() => {
   const c = crono || {};
   if (rol === 'orador') {
     $('reloj').textContent = l.texto;
-    ajustarCrono();
     $('reloj').classList.toggle('largo', l.texto.length > 6); // con horas: un poco más chico para que entre
     $('crono').classList.toggle('pasado', l.pasado);
     $('crono').classList.toggle('pausa', !c.corriendo);
@@ -525,6 +558,7 @@ setInterval(() => {
       const d = new Date();
       $('horaActual').textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
     }
+    ajustarCrono(); // al final: se mide lo que quedó a la vista
     // Destello rojo al llegar a 0 y cada 30 s de exceso (con el cronómetro en marcha)
     if (l.pasado && c.corriendo) {
       const tramo = Math.floor(l.excedido / 30000);
@@ -569,9 +603,22 @@ function fila(p, prefijo, clase) {
   }
   return li;
 }
+// Solo cronómetro: la pantalla del orador sin los participantes (lo eligen el anfitrión o un asistente)
+let soloCrono = false;
+function aplicarSoloCrono(si) {
+  if (si !== soloCrono) retraer(true); // el cuadro del mensaje se ubica distinto en cada vista
+  soloCrono = si;
+  $('vistaOrador').classList.toggle('solo', si);
+  $('aVistaTodo').setAttribute('aria-pressed', String(!si));
+  $('aVistaSolo').setAttribute('aria-pressed', String(si));
+  ajustarCrono();
+}
+$('aVistaTodo').onclick = () => enviar({ tipo: 'soloCrono', valor: false });
+$('aVistaSolo').onclick = () => enviar({ tipo: 'soloCrono', valor: true });
+
 let manosVistas = ','; // ids con la mano levantada en la actualización anterior
 function mostrarLista(conectado, participantes) {
-  $('avisoReunion').textContent = conectado ? '' : 'Reunión no conectada';
+  $('avisoReunion').textContent = conectado || soloCrono ? '' : 'Reunión no conectada';
   $('vacio').hidden = participantes.length > 0;
   $('vacio').textContent = conectado ? 'Reunión conectada · todavía no hay participantes' : 'Esperando la reunión…';
   // Arriba: manos levantadas (en orden de llegada) y otras reacciones. Abajo: el resto, alfabético.
@@ -579,7 +626,7 @@ function mostrarLista(conectado, participantes) {
   const conMano = participantes.filter(p => p.mano).sort((a, b) => a.manoDesde - b.manoDesde);
   const conReaccion = participantes.filter(p => !p.mano && p.reaccion).sort(porNombre);
   const resto = participantes.filter(p => !p.mano && !p.reaccion).sort(porNombre);
-  $('resumen').textContent = `${participantes.length} conectados · ✋ ${conMano.length}`;
+  $('resumen').textContent = soloCrono ? 'Solo cronómetro' : `${participantes.length} conectados · ✋ ${conMano.length}`;
   // Si alguien levanta la mano y la lista estaba desplazada hacia abajo, volver arriba para verlo
   const manosAhora = conMano.map(p => p.id).join(',');
   const hayManoNueva = conMano.some(p => manosVistas.indexOf(',' + p.id + ',') < 0);
@@ -616,9 +663,13 @@ function destacar() {
   // Arriba del cuadro quedan visibles las dos primeras filas de la lista
   const filas = $('lista').children;
   const tope = filas.length >= 2 ? filas[1].getBoundingClientRect().bottom : (filas.length ? filas[0].getBoundingClientRect().bottom : 0);
-  f.style.top = Math.min(Math.max(tope + 12, window.innerHeight * 0.12), window.innerHeight * 0.45) + 'px';
+  // (en "solo cronómetro" no hay lista: el reloj se corre a la parte de arriba)
+  f.style.top = (soloCrono ? window.innerHeight * 0.47 : Math.min(Math.max(tope + 12, window.innerHeight * 0.12), window.innerHeight * 0.45)) + 'px';
+  $('vistaOrador').classList.add('destacando');
+  ajustarCrono();
   $('mensajeFlotanteTexto').textContent = mensajeActual.texto;
   f.hidden = false;
+  achicarHastaEntrar(f, $('mensajeFlotanteTexto'));
   // Reiniciar animaciones (aparición y barra de tiempo)
   f.style.animation = 'none'; void f.offsetWidth; f.style.animation = '';
   const barra = $('mensajeFlotanteProgreso');
@@ -628,6 +679,9 @@ function destacar() {
 function retraer(inmediato) {
   const f = $('mensajeFlotante');
   clearTimeout(temporizadorDestacado);
+  $('vistaOrador').classList.remove('destacando');
+  ajustarMensaje();
+  ajustarCrono();
   if (f.hidden) return;
   if (inmediato || $('mensaje').hidden) { f.hidden = true; return; }
   // Se encoge hacia el lugar del mensaje normal y se desvanece
@@ -637,6 +691,20 @@ function retraer(inmediato) {
   f.classList.add('retrayendo');
   temporizadorDestacado = setTimeout(() => { f.hidden = true; f.classList.remove('retrayendo'); }, 650);
 }
+// Un mensaje largo (o con la letra muy grande) no se corta: se achica hasta que entra en su cuadro
+function achicarHastaEntrar(caja, texto) {
+  texto.style.fontSize = '';
+  let t = parseFloat(getComputedStyle(texto).fontSize);
+  const est = getComputedStyle(caja), libre = () => caja.clientHeight - parseFloat(est.paddingTop) - parseFloat(est.paddingBottom);
+  const ocupa = () => (caja === texto ? caja.scrollHeight - parseFloat(est.paddingTop) - parseFloat(est.paddingBottom)
+    : Array.prototype.reduce.call(caja.children, (s, x) => s + (getComputedStyle(x).position === 'absolute' ? 0 : x.offsetHeight + parseFloat(getComputedStyle(x).marginBottom)), 0));
+  while (t > 14 && ocupa() > libre() + 1) { t *= 0.94; texto.style.fontSize = t + 'px'; }
+}
+// En "solo cronómetro" el mensaje de abajo tampoco se corta (en la vista con la lista, se puede desplazar)
+function ajustarMensaje() {
+  const e = $('mensaje');
+  if (soloCrono && !e.hidden && e.offsetHeight) achicarHastaEntrar(e, e); else e.style.fontSize = '';
+}
 // Tocar el cuadro lo retrae antes de tiempo
 $('mensajeFlotante').addEventListener('click', () => retraer(false));
 
@@ -644,11 +712,14 @@ $('mensajeFlotante').addEventListener('click', () => retraer(false));
 // orador, los asistentes y el puente, y todas las pantallas del orador lo reflejan juntas.
 // El cronómetro (con su estado y la hora) nunca se pasa del ancho disponible: si el tamaño elegido
 // no entra, este bloque se achica lo justo. Solo se mide cuando cambia algo que lo afecta.
+// En "solo cronómetro" ocupa toda la pantalla: tampoco se pasa del alto que le deja el mensaje.
 let claveAjuste = '';
 function ajustarCrono() {
   const c = $('crono'), r = $('reloj');
+  if (rol !== 'orador') return;
   const escala = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--escalaCrono')) || 1;
-  const clave = [r.textContent.length, escala, $('lateral').clientWidth, innerWidth, innerHeight, $('mensaje').hidden, $('horaActual').hidden].join('|');
+  const clave = [r.textContent.length, escala, $('lateral').clientWidth, innerWidth, innerHeight, $('mensaje').hidden, $('horaActual').hidden,
+    soloCrono ? c.clientHeight + ($('cronoEstado').textContent ? 'e' : '') : ''].join('|');
   if (clave === claveAjuste) return;
   claveAjuste = clave;
   c.style.removeProperty('--escalaCrono');
@@ -656,10 +727,15 @@ function ajustarCrono() {
   // Los números se centran con su ancho natural: se comparan con el ancho interior del bloque
   const est = getComputedStyle(c);
   const disponible = (c.clientWidth - parseFloat(est.paddingLeft) - parseFloat(est.paddingRight)) || 1;
-  const sobra = Math.max(r.scrollWidth, hora.hidden ? 0 : hora.scrollWidth) / disponible;
+  let sobra = Math.max(r.scrollWidth, hora.hidden ? 0 : hora.scrollWidth) / disponible;
+  if (soloCrono) {
+    const alto = c.clientHeight - parseFloat(est.paddingTop) - parseFloat(est.paddingBottom);
+    const ultimo = hora.hidden ? $('cronoEstado') : hora;
+    sobra = Math.max(sobra, (ultimo.getBoundingClientRect().bottom - r.getBoundingClientRect().top) / (alto || 1));
+  }
   if (sobra > 1.01) c.style.setProperty('--escalaCrono', String(escala / sobra * 0.97));
 }
-addEventListener('resize', () => { claveAjuste = ''; });
+addEventListener('resize', () => { claveAjuste = ''; ajustarMensaje(); });
 function aplicarEscala(valor, valorCrono) {
   document.documentElement.style.setProperty('--escala', valor);
   document.documentElement.style.setProperty('--escalaCrono', valorCrono);
@@ -866,16 +942,18 @@ function aplicarEstado(m) {
   aplicarEscala(m.escala || 1, m.escalaCrono || 1);
   $('horaActual').hidden = !m.horaActual;
   $('aHoraActual').checked = !!m.horaActual;
+  aplicarSoloCrono(!!m.soloCrono);
   const participantes = m.participantes || [];
   if (rol === 'orador') {
     mostrarLista(m.conectado, participantes);
     mostrarMensaje(m.mensaje);
+    ajustarMensaje();
   } else if (rol === 'asistente') {
     sincronizarModo(m.crono);
     $('aMensajeActual').hidden = !m.mensaje;
     $('aMensajeActual').textContent = m.mensaje ? 'Mostrando: ' + m.mensaje.texto : '';
     const manos = participantes.filter(p => p.mano).length;
-    $('aResumen').textContent = m.conectado ? `${participantes.length} en la reunión · ✋ ${manos}` : 'reunión no conectada';
+    $('aResumen').textContent = m.conectado ? `${participantes.length} en la reunión · ✋ ${manos}` : m.soloCrono ? '' : 'reunión no conectada';
   }
 }
 

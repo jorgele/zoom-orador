@@ -12,6 +12,10 @@ Muestra al orador, en un navegador de la red local:
 - **Mensajes** cortos (hasta 128 caracteres) del anfitrión al orador; el panel solo aparece
   si hay un mensaje.
 
+Con **Solo cronómetro** (en el panel o en un asistente) el orador ve nada más que el cronómetro, en
+grande, y los mensajes: para las asignaciones en las que no hacen falta los participantes. No
+desconecta la reunión, y también sirve sin ninguna reunión ni cuenta de Zoom.
+
 ## Modo experimental: sin credenciales de Zoom
 
 Si no se pueden crear las credenciales (por ejemplo, el usuario no es administrador de la cuenta de
@@ -63,8 +67,10 @@ tocar las cuentas ni los dispositivos aprobados. Solo se puede actualizar fuera 
    espera) y elegir **Aceptar como orador** (solo ve la pantalla), **Aceptar como asistente** (además
    maneja el cronómetro y los mensajes, sin acceso a Zoom) o **Rechazar**. El dispositivo entra
    siempre en el rol asignado; el servidor lo impone. Los aprobados quedan en
-   `dispositivos.json` y en la lista de dispositivos del panel se les puede cambiar el nombre o el
-   rol, o quitarlos (se les cierra la sesión). Cada dispositivo muestra su nombre arriba. Si cambia
+   `dispositivos.json`. El panel muestra los que están conectados (los demás quedan plegados en
+   *Recordados, sin conectar*) y se les puede cambiar el nombre o el rol, o quitarlos (se les cierra la
+   sesión). Se recuerdan **45 días** desde la última vez que se conectaron: mientras tanto entran solos;
+   después hay que aprobarlos de nuevo. Cada dispositivo muestra su nombre arriba. Si cambia
    la IP de la PC, el panel avisa: hay que volver a escanear el QR (conviene reservarle una IP fija
    en el router).
 6. Desde el puente (o un asistente) se manejan el cronómetro y los mensajes, y el botón
