@@ -42,11 +42,26 @@
   .enlace { background: none; border: none; color: #0b62c4; padding: 0; text-decoration: underline; font-size: .88rem; }
 
   /* Qué ve el orador: con participantes o solo el cronómetro */
-  #modoPantalla { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; margin-top: 1rem; padding: .7rem 1.1rem; }
-  #modoPantalla h2 { margin: 0; }
-  .selector { display: inline-flex; padding: .2rem; background: #e9edf1; border-radius: 10px; }
-  .selector button { border: 0; background: none; padding: .45rem .9rem; color: var(--texto2); }
-  .selector button[aria-pressed=true] { background: #fff; color: #1d232b; font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+  .modoVista { display: flex; align-items: center; flex-wrap: wrap; gap: .7rem 0; margin-top: 1rem; padding: .8rem 1.1rem;
+               border: 2px solid #378add; background: #e6f1fb; color: #0c447c; }
+  .modoVista.esSolo { border-color: #ba7517; background: #fac775; color: #412402; }
+  .modoVista h2 { margin: 0; color: inherit; font-size: .9rem; font-weight: 400; }
+  .modoNombre { font-size: 1.35rem; font-weight: 700; line-height: 1.2; }
+  .selector { display: inline-flex; gap: .4rem; margin-left: auto; }
+  .selector button { border: 1px solid currentColor; background: none; color: inherit; }
+  .selector button[aria-pressed=true] { background: #185fa5; border-color: #185fa5; color: #fff; font-weight: 600; }
+  .esSolo .selector button[aria-pressed=true] { background: #412402; border-color: #412402; color: #fac775; }
+  .modoVista .enlace { flex-basis: 100%; text-align: left; color: inherit; }
+  /* La pantalla del orador, en chiquito: con la lista al lado del reloj, o solo el reloj */
+  .dibujo { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; width: 6rem; height: 3.8rem; margin-right: .9rem;
+            padding: .4rem; border-radius: 7px; background: #000; color: #fff; }
+  .dibujo .renglones { flex: 1; margin-right: .4rem; }
+  .dibujo i { display: block; height: 4px; margin: 5px 0; border-radius: 2px; background: #8a8a8a; }
+  .dibujo i:first-child { background: #ffc41e; }
+  .dibujo b { font-size: .8rem; font-variant-numeric: tabular-nums; }
+  .esSolo .dibujo .renglones { display: none; }
+  .esSolo .dibujo b { font-size: 1.55rem; }
+  .esSolo .dibujo b.largo { font-size: 1.15rem; }
 
   /* Cronómetro */
   .modos { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
@@ -245,10 +260,12 @@
 
 <!-- Lo que se usa durante la reunión -->
 <div id="controles" hidden>
-  <div class="tarjeta" id="modoPantalla">
-    <h2>El orador ve<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Elegí qué ve el orador. “Solo cronómetro” quita la lista de participantes y agranda el reloj: el orador ve nada más que el cronómetro y los mensajes. No desconecta la reunión: al volver a “Participantes”, la lista aparece en el momento. También sirve sin ninguna reunión de Zoom. Un asistente también lo puede cambiar."></button></h2>
+  <div class="tarjeta modoVista" id="modoPantalla">
+    <div class="dibujo" aria-hidden="true"><div class="renglones"><i></i><i></i><i></i><i></i></div><b class="dibujoReloj">00:00</b></div>
+    <div><h2>El orador ve ahora<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Elegí qué ve el orador. “Solo cronómetro” quita la lista de participantes y agranda el reloj: el orador ve nada más que el cronómetro y los mensajes. No desconecta la reunión: al volver a “Participantes”, la lista aparece en el momento. También sirve sin ninguna reunión de Zoom. Un asistente también lo puede cambiar."></button></h2>
+    <div class="modoNombre" aria-live="polite">Participantes y cronómetro</div></div>
     <span class="selector" role="group" aria-label="El orador ve">
-      <button type="button" id="vistaTodo" data-solo="no" aria-pressed="true">👥 Participantes y cronómetro</button>
+      <button type="button" id="vistaTodo" data-solo="no" aria-pressed="true">👥 Participantes</button>
       <button type="button" id="vistaSolo" data-solo="si" aria-pressed="false">⏱ Solo cronómetro</button>
     </span>
     <button type="button" class="enlace" id="conectarIgual" hidden>Conectar la reunión de Zoom</button>

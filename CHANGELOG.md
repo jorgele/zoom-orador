@@ -9,6 +9,10 @@ Los números de versión tienen tres partes, por ejemplo **1.7.0**:
 
 Las descargas de cada versión están en [Releases](https://github.com/jorgele/zoom-orador/releases).
 
+## 1.10.1 — 30/12/2026
+- **Se nota en qué modo estás**: en el panel y en el asistente, un cartel dice qué ve el orador ahora, con un dibujo de su
+  pantalla. Es celeste con participantes y cronómetro, y ámbar con solo cronómetro.
+
 ## 1.10.0 — 30/12/2026
 - **Solo cronómetro**: para las asignaciones en las que no hace falta ver a los participantes, el orador ve nada más que
   el reloj, en grande, y los mensajes. Se cambia con un toque desde el panel o un asistente, sin desconectar la reunión:

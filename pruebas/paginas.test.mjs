@@ -140,6 +140,27 @@ test('dispositivos recordados: hasta cuándo, y cambiarles el nombre', { skip: s
   assert.equal(p.leer('dispositivos.json')[0].nombre, 'Tablet del orador');
 }));
 
+test('se nota qué ve el orador: color, cartel y dibujo, igual en el panel y el asistente', { skip }, conPaginas({ privado: CON_CUENTA }, async p => {
+  const panel = await p.pagina('/puente'), asistente = await p.pagina('/asistente', 360, 740);
+  await asistente.hastaVer('#aVistaSolo');
+  const como = pagina => pagina.evaluate(() => {
+    const c = document.querySelector('.modoVista');
+    return { nombre: c.querySelector('.modoNombre').textContent, color: getComputedStyle(c).backgroundColor, lista: !!c.querySelector('.renglones').offsetParent,
+      reloj: c.querySelector('.dibujoReloj').textContent, entra: document.documentElement.scrollWidth <= innerWidth && c.querySelector('.dibujo').scrollWidth <= c.querySelector('.dibujo').clientWidth };
+  });
+  const antes = [await como(panel), await como(asistente)];
+  for (const c of antes) assert.deepEqual([c.nombre, c.lista, c.entra], ['Participantes y cronómetro', true, true]);
+  await asistente.click('#aVistaSolo');
+  for (const [i, pagina] of [panel, asistente].entries()) {
+    await pagina.hastaDecir('.modoNombre', 'Solo cronómetro');
+    const c = await como(pagina);
+    assert.deepEqual([c.lista, c.entra, c.color !== antes[i].color, c.reloj], [false, true, true, '00:00']);
+  }
+  await panel.click('#vistaTodo');
+  for (const pagina of [panel, asistente]) await pagina.hastaDecir('.modoNombre', 'Participantes y cronómetro');
+  assert.deepEqual([await como(panel), await como(asistente)], antes);
+}));
+
 test('lista del orador: manos primero, en orden de llegada', { skip }, conPaginas({ privado: CON_CUENTA }, async p => {
   const motor = await motorQueContesta(p), orador = await p.pagina('/', 1280, 800), asistente = await p.pagina('/asistente', 400, 860);
   await orador.hastaDecir('#vacio', 'Esperando');

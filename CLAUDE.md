@@ -152,6 +152,8 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
   abierta": es el modo más usado. En el código sigue siendo `modo:'app'`, `.usarApp`, `ajustesApp`.
   Recorrido al actualizar: no se repite. Una función nueva que valga la pena lleva `novedad` (número siguiente) y `tn` en su paso de `PASOS`:
   a quien ya lo hizo le sale solo esa tarjeta, una vez (`config.novedadVista`), nunca con una reunión en curso. Usarlo con moderación.
+- 1.10.1: cartel `.modoVista` (panel y asistente) con lo que ve el orador: `.esSolo` cambia color, `.modoNombre` y el dibujo `.dibujo`
+  (.dibujoReloj = el reloj de verdad). Lo pinta `marcarVista()` de comun.js; los colores están en cada página.
 - Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`, `ZO_CONSOLA=1`, `SIN_BANDEJA=1`.
 
 ## Cómo probar (lecciones aprendidas)

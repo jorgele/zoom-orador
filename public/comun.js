@@ -50,6 +50,7 @@ function leerCrono() {
 function mostrarReloj(reloj, nota) {
   const c = crono, l = leerCrono();
   reloj.textContent = l.texto;
+  todos('.dibujoReloj', d => { d.textContent = l.texto; d.classList.toggle('largo', l.texto.length > 6); });
   reloj.classList.toggle('largo', l.texto.length > 6); // con horas: un poco más chico para que entre
   reloj.classList.toggle('pasado', l.pasado);
   nota.textContent = !c ? '' : (c.corriendo ? 'En marcha' : c.transcurrido ? 'En pausa' : 'Detenido')
@@ -127,7 +128,11 @@ function conectarHoraActual(interruptor) {
 }
 // Botones "Participantes" y "Solo cronómetro": data-solo="no | si"
 todos('[data-solo]', b => { b.onclick = () => enviar({ tipo: 'soloCrono', valor: b.dataset.solo === 'si' }); });
+// El cartel de esos botones (.modoVista) cambia de color, de texto y de dibujo: tiene que notarse en qué modo se está
 function marcarVista(soloCrono) {
+  const nombre = soloCrono ? 'Solo cronómetro' : 'Participantes y cronómetro';
+  todos('.modoVista', c => c.classList.toggle('esSolo', soloCrono));
+  todos('.modoNombre', n => { if (n.textContent !== nombre) n.textContent = nombre; });
   todos('[data-solo]', b => b.setAttribute('aria-pressed', String((b.dataset.solo === 'si') === soloCrono)));
 }
 

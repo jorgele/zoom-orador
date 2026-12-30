@@ -155,11 +155,27 @@
   .modos { display: flex; flex-wrap: wrap; }
   .modos label { margin: .2rem 1rem .2rem 0; }
   /* Qué ve el orador: con participantes o solo el cronómetro */
-  .selector { display: flex; margin-top: .3rem; padding: .25rem; background: #1c1c1c; border-radius: 12px; }
-  .selector button { flex: 1; font-size: 1rem; padding: .6rem .3rem; border: 0; border-radius: 9px; background: none; color: #aaa; cursor: pointer; }
-  .selector button[aria-pressed=true] { background: #2663a5; color: #fff; font-weight: 600; }
+  .modoVista { padding: .8rem; border: 2px solid #378add; border-radius: 12px; background: #042c53; color: #b5d4f4; }
+  .modoVista.esSolo { border-color: #ef9f27; background: #633806; color: #faeeda; }
+  .modoVista .cartel { display: flex; align-items: center; }
+  .modoNombre { font-size: 1.3rem; font-weight: 700; line-height: 1.2; }
+  .selector { display: flex; margin-top: .8rem; }
+  .selector button { flex: 1; font-size: 1rem; padding: .6rem .3rem; border: 1px solid currentColor; border-radius: 9px; background: none; color: inherit; cursor: pointer; }
+  .selector button:first-child { margin-right: .5rem; }
+  .selector button[aria-pressed=true] { background: #2b74c0; border-color: #2b74c0; color: #fff; font-weight: 600; }
+  .esSolo .selector button[aria-pressed=true] { background: #fac775; border-color: #fac775; color: #412402; }
   .selector button:disabled { opacity: .4; cursor: default; }
-  .tituloSelector { margin-top: .2rem; color: #aaa; font-size: .95rem; }
+  .tituloSelector { font-size: .95rem; }
+  /* La pantalla del orador, en chiquito: con la lista al lado del reloj, o solo el reloj */
+  .dibujo { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; width: 6rem; height: 3.8rem; margin-right: .9rem;
+            padding: .4rem; border-radius: 7px; background: #000; color: #fff; }
+  .dibujo .renglones { flex: 1; margin-right: .4rem; }
+  .dibujo i { display: block; height: 4px; margin: 5px 0; border-radius: 2px; background: #8a8a8a; }
+  .dibujo i:first-child { background: #ffc41e; }
+  .dibujo b { font-size: .8rem; font-variant-numeric: tabular-nums; }
+  .esSolo .dibujo .renglones { display: none; }
+  .esSolo .dibujo b { font-size: 1.55rem; }
+  .esSolo .dibujo b.largo { font-size: 1.15rem; }
   .campo { margin-top: .7rem; }
   .caja input[type=number], .caja input[type=time], .caja input[type=text] {
     font-size: 1.1rem; padding: .55rem; border-radius: 8px; border: 1px solid #444; background: #222; color: #eee; }
@@ -309,10 +325,16 @@
     <span><span id="aResumen">—</span><button type="button" class="botonAjustesAsist" id="botonAjustesA" title="Ajustes de este dispositivo" aria-label="Ajustes de este dispositivo">⚙</button></span>
   </div>
 
-  <div class="tituloSelector" id="tituloVista">El orador ve:</div>
-  <div class="selector" role="group" aria-labelledby="tituloVista">
-    <button type="button" class="control" id="aVistaTodo" data-solo="no" aria-pressed="true">👥 Participantes</button>
-    <button type="button" class="control" id="aVistaSolo" data-solo="si" aria-pressed="false">⏱ Solo cronómetro</button>
+  <div class="modoVista">
+    <div class="cartel">
+      <div class="dibujo" aria-hidden="true"><div class="renglones"><i></i><i></i><i></i><i></i></div><b class="dibujoReloj">00:00</b></div>
+      <div><div class="tituloSelector" id="tituloVista">El orador ve ahora</div>
+      <div class="modoNombre" aria-live="polite">Participantes y cronómetro</div></div>
+    </div>
+    <div class="selector" role="group" aria-labelledby="tituloVista">
+      <button type="button" class="control" id="aVistaTodo" data-solo="no" aria-pressed="true">👥 Participantes</button>
+      <button type="button" class="control" id="aVistaSolo" data-solo="si" aria-pressed="false">⏱ Solo cronómetro</button>
+    </div>
   </div>
 
   <div class="caja">
