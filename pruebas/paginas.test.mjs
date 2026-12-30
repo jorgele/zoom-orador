@@ -3,7 +3,7 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { RAIZ, abrirPrograma, abrirNavegador, hasta, pausa, gente, CON_CUENTA, IP_PRIVADA } from './ayuda.mjs';
+import { RAIZ, abrirPrograma, abrirNavegador, hasta, pausa, gente, CON_CUENTA, CUENTA, IP_PRIVADA } from './ayuda.mjs';
 
 const navegador = await abrirNavegador();
 const skip = navegador ? false : 'falta Playwright (o un navegador)';
@@ -54,6 +54,40 @@ test('conectar, mandar un mensaje, desconectar y volver a conectar', { skip }, c
   await panel.click('#salir');
   await conectar();
   assert.equal(motor.recibio('zoom').filter(m => m.accion === 'conectar').length, 2);
+}));
+
+test('al elegir la congregación aparecen su última reunión y las anteriores', { skip }, conPaginas({ privado: { 'config.json': {
+  cuentas: [
+    { ...CUENTA, reunion: '11111111111', clave: 'uno', reuniones: [{ reunion: '11111111111', clave: 'uno' }, { reunion: '2222222222', clave: 'dos' }] },
+    { ...CUENTA, id: 'b2', nombre: 'Otra Congregación', reunion: '33333333333', clave: '', reuniones: [{ reunion: '33333333333', clave: '' }] },
+    { ...CUENTA, id: 'c3', nombre: 'Sin usar' }],
+  ultima: 'a1', recorridoVisto: true, novedadVista: 99 } } }, async p => {
+  await motorQueContesta(p);
+  const panel = await p.pagina('/puente');
+  const campos = () => panel.evaluate(() => ['reunion', 'clave', 'guardadas'].map(id => document.getElementById(id).value));
+  await panel.hastaVer('#guardadas');
+  assert.deepEqual(await campos(), ['11111111111', 'uno', '11111111111']);
+  assert.deepEqual(await panel.locator('#guardadas option').allTextContents(), ['111 1111 1111 · código uno', '222 222 2222 · código dos', 'Otra reunión…']);
+  await panel.selectOption('#guardadas', '2222222222');
+  assert.deepEqual(await campos(), ['2222222222', 'dos', '2222222222']);
+  await panel.selectOption('#cuenta', 'b2');
+  assert.deepEqual(await campos(), ['33333333333', '', '33333333333']);
+  await panel.selectOption('#cuenta', 'c3');
+  assert.deepEqual([await campos(), await panel.locator('#campoGuardadas').isVisible()], [['', '', ''], false]);
+  await panel.selectOption('#cuenta', 'a1');
+  await panel.selectOption('#guardadas', '');
+  assert.deepEqual(await campos(), ['', '', '']);
+  await panel.fill('#reunion', '222 222 2222'); // escrita a mano, también se reconoce
+  assert.deepEqual(await campos(), ['222 222 2222', 'dos', '2222222222']);
+  // Una nueva queda guardada al conectar, y sigue ahí al recargar el panel
+  await panel.fill('#reunion', '444 4444 4444'); await panel.fill('#clave', 'cuatro');
+  await panel.click('#formReunion .boton-principal');
+  await panel.hastaVer('#salir');
+  await panel.click('#salir');
+  await panel.reload();
+  await panel.hastaVer('#guardadas');
+  assert.deepEqual(await campos(), ['44444444444', 'cuatro', '44444444444']);
+  assert.equal(await panel.locator('#guardadas option').count(), 4);
 }));
 
 test('primera vez: agregar una cuenta, y el recorrido de bienvenida', { skip }, conPaginas({ recorrido: true }, async p => {
@@ -126,7 +160,7 @@ test('conectar un dispositivo: un solo botón, con el QR y la dirección', { ski
 }));
 
 const VISTO = new Date(Date.now() - 10 * 86400000);
-test('dispositivos recordados: hasta cuándo, y cambiarles el nombre', { skip: skip || (!IP_PRIVADA && 'falta una IP privada') }, conPaginas({ privado: { ...CON_CUENTA,
+test('dispositivos recordados: hasta cuándo, y cambiarles el nombre', { skip: skip || (!IP_PRIVADA && 'falta una IP privada') }, conPaginas({ privado: { ...CON_CUENTA, CUENTA,
   'dispositivos.json': [{ huella: 'b'.repeat(64), rol: 'orador', nombre: 'Sin nombre claro', equipo: 'Android · Chrome', ip: '192.168.77.10', desde: VISTO.toISOString(), visto: VISTO.toISOString() }] } }, async p => {
   const panel = await p.pagina('/puente');
   await panel.hastaVer('#recordados');

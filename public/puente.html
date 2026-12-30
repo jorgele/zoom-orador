@@ -37,7 +37,8 @@
   #formReunion .enlace { grid-column: 1 / -1; justify-self: start; }
   #formReunion .modoApp { grid-column: 1 / -1; }
   #formReunion .modoApp .enlace, #ayudaApp .enlace { font-size: .85rem; }
-  @media (max-width: 760px) { #formReunion { grid-template-columns: 1fr; } }
+  #campoGuardadas { grid-column: 2 / -1; }
+  @media (max-width: 760px) { #formReunion { grid-template-columns: 1fr; } #campoGuardadas { grid-column: 1; } }
   .boton-principal { background: #1a7f37; border-color: #1a7f37; color: #fff; font-weight: 600; }
   .enlace { background: none; border: none; color: #0b62c4; padding: 0; text-decoration: underline; font-size: .88rem; }
 
@@ -250,7 +251,8 @@
 <!-- Conectar a la reunión (se oculta mientras hay una reunión en curso) -->
 <form id="formReunion" class="tarjeta" hidden>
   <label>Congregación<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="La cuenta de Zoom que abre la reunión. Al elegirla se completan solos el número y el código de su última reunión."></button> <select id="cuenta" required></select></label>
-  <label>Número de reunión<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Las reuniones que ya usaste con esta congregación quedan guardadas con su código: tocá el campo (o la flechita) para elegir una y el código se completa solo."></button> <input id="reunion" required placeholder="123 4567 8901" list="reunionesGuardadas" autocomplete="off"><datalist id="reunionesGuardadas"></datalist></label>
+  <label id="campoGuardadas" hidden>Reunión guardada<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Las reuniones que ya usaste con esta congregación, la última primero. Al elegir una se completan el número y el código. Se guardan solas al tocar Conectar."></button> <select id="guardadas"></select></label>
+  <label>Número de reunión<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="El ID de la reunión de Zoom. Al tocar Conectar queda guardado con su código en esta congregación, para no escribirlo de nuevo."></button> <input id="reunion" required placeholder="123 4567 8901" autocomplete="off"></label>
   <label>Código de acceso <input id="clave" placeholder="(si tiene)"></label>
   <label>Nombre en la reunión<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Así aparece Zoom Orador en la lista de participantes. Si la reunión tiene sala de espera, el anfitrión tiene que admitirlo con este nombre. No usa cámara ni micrófono."></button> <input id="nombre" value="Panel orador" required></label>
   <button type="submit" class="boton-principal">Conectar</button>
@@ -429,15 +431,34 @@ function llenarReunion() {
   $('reunion').value = c.reunion || viejo('reunion');
   $('clave').value = c.reunion ? c.clave : viejo('clave');
   $('nombre').value = c.nombreReunion || viejo('nombre') || 'Panel orador';
-  // Reuniones guardadas de esta cuenta: se eligen de la lista y el código se completa solo
-  $('reunionesGuardadas').replaceChildren(...(c.reuniones || []).map(x =>
-    el('option', { value: x.reunion, label: x.clave ? 'código ' + x.clave : 'sin código' })));
+  mostrarGuardadas();
 }
+// Reuniones guardadas de esta cuenta: al elegir una se completan el número y el código. "Otra reunión" = lo escrito no está guardado
+const conEspacios = n => n.replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$1 $2 $3'); // como lo muestra Zoom
+function mostrarGuardadas() {
+  const c = cuentaElegida(), lista = (c && c.reuniones) || [];
+  $('campoGuardadas').hidden = !lista.length;
+  $('guardadas').replaceChildren(
+    ...lista.map(x => el('option', { value: x.reunion, textContent: conEspacios(x.reunion) + (x.clave ? ' · código ' + x.clave : ' · sin código') })),
+    el('option', { value: '', textContent: 'Otra reunión…' }));
+  marcarGuardada();
+}
+function marcarGuardada() {
+  const n = numeroReunion();
+  $('guardadas').value = [...$('guardadas').options].some(o => o.value === n) ? n : '';
+}
+$('guardadas').onchange = () => {
+  const g = (cuentaElegida().reuniones || []).find(x => x.reunion === $('guardadas').value);
+  $('reunion').value = g ? g.reunion : '';
+  $('clave').value = g ? g.clave : '';
+  if (!g) $('reunion').focus();
+};
 const numeroReunion = () => $('reunion').value.replace(/\D/g, '');
 $('reunion').addEventListener('input', () => {
   const c = cuentaElegida(), n = numeroReunion();
   const g = c && (c.reuniones || []).find(x => x.reunion === n);
   if (g) $('clave').value = g.clave;
+  marcarGuardada();
 });
 $('cuenta').onchange = llenarReunion;
 
@@ -808,6 +829,7 @@ $('formReunion').onsubmit = e => {
   if (c) {
     Object.assign(c, { reunion, clave, nombreReunion: nombre });
     c.reuniones = [{ reunion, clave }, ...(c.reuniones || []).filter(x => x.reunion !== reunion)].slice(0, 12);
+    mostrarGuardadas();
   }
   estado('Conectando a la reunión…');
 };
