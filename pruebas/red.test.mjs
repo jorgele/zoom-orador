@@ -50,6 +50,8 @@ test('un dispositivo nuevo espera la aprobación y entra con el rol que le dan',
   const [a] = panel.estado.dispositivos.aprobados;
   panel.mandar({ tipo: 'dispositivo', accion: 'cambiarRol', id: a.id, rol: 'asistente' });
   await hasta(() => nuevo.recibio('rol').some(m => m.rol === 'asistente'), 'el rol nuevo');
+  panel.mandar({ tipo: 'dispositivo', accion: 'renombrar', id: a.id, nombre: 'Tablet de la sala' });
+  await hasta(() => nuevo.recibio('nombre').some(m => m.nombre === 'Tablet de la sala'), 'el nombre que le puso el panel');
   nuevo.mandar({ tipo: 'renombrarme', nombre: 'Otro nombre' });
   await hasta(() => nuevo.recibio('nombre').some(m => m.nombre === 'Otro nombre'), 'el nombre nuevo');
   nuevo.mandar({ tipo: 'mensaje', texto: 'Ahora sí' });

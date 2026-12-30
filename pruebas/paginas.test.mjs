@@ -102,6 +102,21 @@ test('conectar un dispositivo: un solo botón, con el QR y la dirección', { ski
   await panel.hastaVer('#ventanaQR', false);
 }));
 
+const VISTO = new Date(Date.now() - 10 * 86400000);
+test('dispositivos recordados: hasta cuándo, y cambiarles el nombre', { skip: skip || (!IP_PRIVADA && 'falta una IP privada') }, conPaginas({ privado: { ...CON_CUENTA,
+  'dispositivos.json': [{ huella: 'b'.repeat(64), rol: 'orador', nombre: 'Sin nombre claro', equipo: 'Android · Chrome', ip: '192.168.77.10', desde: VISTO.toISOString(), visto: VISTO.toISOString() }] } }, async p => {
+  const panel = await p.pagina('/puente');
+  await panel.hastaVer('#recordados');
+  await panel.click('#resumenRecordados');
+  const vence = new Date(VISTO); vence.setDate(vence.getDate() + 45);
+  const fecha = vence.toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' });
+  await panel.hastaDecir('#listaRecordados', `última vez hace 10 días · recordado hasta el ${fecha}`);
+  panel.once('dialog', d => d.accept('Tablet del orador'));
+  await panel.click('#listaRecordados button:has-text("Cambiar nombre")');
+  await panel.hastaDecir('#listaRecordados .nombreDisp', 'Tablet del orador');
+  assert.equal(p.leer('dispositivos.json')[0].nombre, 'Tablet del orador');
+}));
+
 test('lista del orador: manos primero, en orden de llegada', { skip }, conPaginas({ privado: CON_CUENTA }, async p => {
   const motor = await motorQueContesta(p), orador = await p.pagina('/', 1280, 800), asistente = await p.pagina('/asistente', 400, 860);
   await orador.hastaDecir('#vacio', 'Esperando');

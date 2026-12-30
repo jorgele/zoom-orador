@@ -672,8 +672,8 @@ function mostrarDispositivos(d) {
     el('span', { className: a.conectado ? 'enlinea' : 'fuera', textContent: a.conectado ? '● ' : '○ ' }),
     el('span', { className: 'nombreDisp', textContent: a.nombre + ' ' }),
     el('span', { className: `rol ${a.rol}`, textContent: a.rol === 'asistente' ? 'Asistente' : 'Orador' }),
-    el('span', { className: 'equipo', textContent: a.conectado ? ` ${a.codigo} · ${a.ip} ` : ` ${a.codigo} · ${ultimaVez(a.visto)} ` }),
-    boton('Cambiar nombre', () => {
+    el('span', { className: 'equipo', textContent: a.conectado ? ` ${a.codigo} · ${a.ip} ` : ` ${a.codigo} · ${ultimaVez(a.visto)} · recordado hasta el ${recordadoHasta(a.visto, d.diasRecuerdo)} ` }),
+    boton('✏️ Cambiar nombre', () => {
       const n = (prompt(`Nombre del dispositivo (ahora: ${a.nombre}):`, a.nombre) || '').trim();
       if (n && n !== a.nombre) ordenar(a, 'renombrar', { nombre: n });
     }),
@@ -689,6 +689,12 @@ function mostrarDispositivos(d) {
   $('resumenRecordados').textContent = `Recordados, sin conectar (${recordados.length})`;
   $('ayudaRecordados').textContent = `Entran solos cuando se vuelven a conectar. Si pasan ${d.diasRecuerdo} días sin conectarse, se olvidan y hay que aprobarlos de nuevo.`;
   $('listaRecordados').replaceChildren(...recordados.map(ficha));
+}
+// Día en que se olvida si no se vuelve a conectar: "13 de febrero de 2027"
+function recordadoHasta(visto, dias) {
+  const f = new Date(visto);
+  f.setDate(f.getDate() + dias);
+  return f.toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 // "hoy", "ayer", "hace 6 días": por día del calendario, no por horas
 function ultimaVez(visto) {

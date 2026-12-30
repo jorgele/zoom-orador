@@ -14,7 +14,7 @@ Las descargas de cada versión están en [Releases](https://github.com/jorgele/z
   el reloj, en grande, y los mensajes. Se cambia con un toque desde el panel o un asistente, sin desconectar la reunión:
   la lista vuelve en el momento. También sirve sin ninguna reunión y sin haber cargado una cuenta de Zoom.
 - **Lista de dispositivos más limpia**: se ven solo los que están conectados. Los demás aprobados quedan plegados en
-  "Recordados, sin conectar" y entran solos cuando vuelven a conectarse.
+  "Recordados, sin conectar", con la fecha hasta la que se los recuerda, y entran solos cuando vuelven a conectarse.
 - Los dispositivos se recuerdan **45 días** desde la última vez que se conectaron. Pasado ese tiempo hay que aprobarlos de
   nuevo (con el nombre y el rol que tenían ya propuestos). Para los que ya estaban aprobados, el plazo empieza ahora.
 - El modo experimental ("Usar la app de Zoom de esta PC") ahora se llama **Conectarse a la reunión abierta (sin
