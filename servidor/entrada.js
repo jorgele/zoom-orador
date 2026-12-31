@@ -9,12 +9,20 @@ import { ipDe } from './red.js';
 import { leerObjeto, textoLimpio } from './util.js';
 import { avisarPendiente } from './escritorio.js';
 import { procesarOrden } from './ordenes.js';
+import { anotarBateria } from './baterias.js';
+import { pedirVideo } from './video.js';
 import {
   pendientes, fueRechazado, buscarAprobado, buscarAnterior, olvidarViejos, marcarVisto, renombrarPropio,
   esRol, nombreDisp, huellaDe, codigoDe, quien,
 } from './dispositivos.js';
 
 const NOMBRE_PC = textoLimpio(os.hostname(), 40); // los dispositivos ven a qué PC se conectan
+// Lo que manda un dispositivo son siempre valores sueltos. Con un objeto o una lista adentro no se lee: convertirlos en
+// texto puede dar error, y eso cerraría el programa (lo puede mandar cualquiera de la red, sin aprobación)
+function leerPlano(texto) {
+  const m = leerObjeto(texto);
+  return m && Object.values(m).every(v => v === null || typeof v !== 'object') ? m : null;
+}
 const MAX_PENDIENTES = 10;       // en total
 const MAX_PENDIENTES_POR_IP = 2; // así nadie puede ocupar todos los lugares de espera
 
@@ -26,7 +34,7 @@ export function conectarDispositivo(ws, req, esEstaPC) {
   }, 5000);
   ws.once('message', msg => {
     clearTimeout(espera);
-    const m = leerObjeto(msg);
+    const m = leerPlano(msg);
     if (!m || m.tipo !== 'hola' || !/^[a-f0-9]{64}$/.test(m.id || '')) return ws.close();
     const huella = huellaDe(m.id);
     // equipo: tipo de aparato que detecta la página; nombre: el que propone quien tiene el dispositivo
@@ -67,7 +75,7 @@ function pedirAcceso(ws, { huella, equipo, propuesto, ip }) {
   registro(`Esperando aprobación: ${ws.nombre} (${equipo}, ${ip}:${ws.puerto}), código ${codigo}`);
   // Mientras espera, quien tiene el dispositivo puede escribir cómo se llama (lo ve el anfitrión)
   ws.on('message', msg => {
-    const m = leerObjeto(msg);
+    const m = leerPlano(msg);
     if (!m || m.tipo !== 'nombre' || pendientes.get(clave) !== pendiente) return;
     pendiente.nombre = nombreDisp(m.nombre);
     avisarPuente();
@@ -90,19 +98,28 @@ function admitir(ws, rol, nombre) {
     repartir();
   });
   ws.on('message', msg => {
-    const m = leerObjeto(msg);
+    const m = leerPlano(msg);
     if (m) recibirOrden(ws, m);
   });
   repartir(); // recibe el estado y el puente ve que se conectó
 }
 
+// Cuánta batería tiene el dispositivo: solo le interesa al panel
+function recibirBateria(ws, m) {
+  const cambio = anotarBateria(ws.huella, m);
+  if (cambio === 'carga') registro(`Batería: ${m.nivel}%${m.cargando ? ', cargando' : ''} · ${quien(ws)}`);
+  if (cambio) avisarPuente();
+}
+
 // Lo único que puede ordenar cada rol. Se mira el rol que la conexión tiene HOY (puede cambiar)
 const PERMITIDAS = {
   orador: ['escala'], // el tamaño de la letra (sus botones A− / A+)
-  asistente: ['crono', 'mensaje', 'borrarMensaje', 'alerta', 'escala', 'destacar', 'horaActual', 'soloCrono'],
+  asistente: ['crono', 'mensaje', 'borrarMensaje', 'alerta', 'escala', 'destacar', 'horaActual', 'posCrono', 'soloCrono'],
 };
 function recibirOrden(ws, m) {
   if (m.tipo === 'latido') { ws.vivo = true; return; } // la página avisa que sigue viva
+  if (m.tipo === 'bateria') return recibirBateria(ws, m);
+  if (m.tipo === 'verVideo') { if (ws.rol === 'orador') pedirVideo(ws, m); return; }
   if (m.tipo === 'renombrarme') { if (renombrarPropio(ws.huella, m)) repartir(); return; }
   if (!PERMITIDAS[ws.rol]?.includes(m.tipo)) return registro(`Orden no permitida de ${quien(ws)}: ${m.tipo}`);
   if (ws.rol === 'asistente') registro(`Asistente ${ws.nombre}: ${m.tipo}${m.accion ? ' ' + m.accion : ''}`);

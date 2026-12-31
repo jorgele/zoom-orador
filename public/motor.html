@@ -36,7 +36,9 @@ function publicar() {
       if (!p.bRaiseHand) manoDesde.delete(p.userId);
       return {
         id: p.userId,
-        propio: yo != null && String(p.userId) === String(yo), // esta conexión: el programa la saca de la lista
+        // Esta conexión y el anfitrión: el programa los saca de la lista
+        propio: yo != null && String(p.userId) === String(yo),
+        anfitrion: !!p.isHost,
         nombre: p.userName || p.displayName || '(sin nombre)',
         mano: !!p.bRaiseHand,
         manoDesde: manoDesde.get(p.userId) || null,
@@ -53,8 +55,10 @@ function escuchar() {
   if (escuchando) return;
   escuchando = true;
   for (const ev of ['user-added', 'user-removed', 'user-updated']) client.on(ev, publicar);
+  client.on('active-speaker', anotarQuienHabla);
   setInterval(publicar, 3000); // respaldo por si algún evento no llega
   client.on('connection-change', e => {
+    if (recargando) return; // sale a propósito, para volver a entrar
     if (e && e.state === 'Closed') { enReunion = false; informar('desconectado', 'La reunión terminó o el panel fue expulsado.'); sinLista(); }
   });
 }
@@ -68,16 +72,23 @@ async function entrar({ reunion, clave, nombre, cuenta }) {
     const r = await (await fetch('/firma?reunion=' + encodeURIComponent(reunion) + '&cuenta=' + encodeURIComponent(cuenta || ''))).json();
     if (!r.firma) throw new Error(r.error || 'sin firma');
     if (!iniciado) {
+      const con = quiereVideo(); // puede cambiar mientras Zoom se inicia
       await client.init({
         zoomAppRoot: document.getElementById('zoom'), language: 'es-ES', patchJsMedia: true, leaveOnPageUnload: true,
-        customize: { video: { defaultViewType: 'minimized' } }, // sin videos
+        // De lo que Zoom dibuja sale el video para el orador ('speaker': quien habla, y al lado lo compartido). Si no
+        // se lo usa, sin videos: recibirlos gasta procesador e internet. Se elige solo acá, al iniciar.
+        customize: { video: con
+          ? { isResizable: false, defaultViewType: 'speaker', viewSizes: { default: { width: 1280, height: 720 } } }
+          : { defaultViewType: 'minimized' } },
         maximumVideosInGalleryView: 1,
       });
       iniciado = true;
+      conVideo = con;
     }
     await client.join({ signature: r.firma, meetingNumber: reunion, password: clave, userName: nombre });
     try { await client.stopAudio(); } catch {} // sin audio: la reunión ya suena en el Zoom de la PC
     enReunion = true;
+    if (!conVideo && quiereVideo()) return reentrarConVideo(); // lo prendieron después de iniciar Zoom sin videos
     escuchar();
     informar('conectado');
     publicar();
@@ -95,6 +106,161 @@ async function salir() {
   location.reload(); // empezar limpio para la próxima reunión
 }
 
+// Prendieron el video con la reunión en curso y se había entrado sin videos: salir y volver a entrar, unos segundos.
+// Al recargarse, el programa le pide otra vez la misma reunión.
+async function reentrarConVideo() {
+  recargando = true;
+  try { await client.leaveMeeting(); } catch {}
+  location.reload();
+}
+
+// ---- Video para el orador (solo la imagen): lo que Zoom dibuja en esta página se manda en vivo a cada dispositivo ----
+const quiere = { persona: false, pantalla: false }, fuente = { persona: null, pantalla: null }, pares = new Map();
+const quiereVideo = () => quiere.persona || quiere.pantalla;
+let dicho = '', pantallaDesde = 0, conVideo = false;
+function dibujos() { // también adentro de los componentes de Zoom (shadow DOM)
+  const r = [];
+  (function ver(raiz) { for (const e of raiz.querySelectorAll('*')) { if (e.shadowRoot) ver(e.shadowRoot); if (e.tagName === 'CANVAS' || e.tagName === 'VIDEO') r.push(e); } })(document);
+  return r;
+}
+// Zoom anota de quién es cada video (node-id); si no lo dice, vale el que muestra en grande
+const esDe = (e, id) => { let x = e; while (x) { const n = x.getAttribute && x.getAttribute('node-id'); if (n) return String(n) === String(id); x = x.parentNode || x.host; } return true; };
+const superficie = e => { const c = e.getBoundingClientRect(); return c.width * c.height; };
+const masGrande = l => l.filter(e => superficie(e) > 400).sort((a, b) => superficie(b) - superficie(a))[0] || null;
+// Quién está comentando: el que habla según Zoom, con cámara y micrófono abiertos. No cuenta el anfitrión de la reunión: es
+// el salón, y el orador se vería a sí mismo. Aparece a los 0,6 s y se va 2,5 s después de que habla otro; si se silencia
+// o apaga la cámara, enseguida.
+let habla = null, hablaDesde = 0, comenta = null, dejoDesde = 0;
+function anotarQuienHabla(l) { const id = [].concat(l)[0]?.userId; if (id == null || id === habla) return; habla = id; hablaDesde = Date.now(); }
+function quienComenta() {
+  const gente = enReunion ? client.getAttendeeslist() : [], ahora = Date.now();
+  const puede = id => gente.some(p => p.userId === id && p.bVideoOn && p.audio && !p.muted && !p.isHost);
+  if (comenta != null && !puede(comenta)) comenta = null;
+  if (habla === comenta) dejoDesde = 0;
+  else if (puede(habla)) { if (ahora - hablaDesde >= 600) { comenta = habla; dejoDesde = 0; } }
+  else if (comenta != null) { if (!dejoDesde) dejoDesde = ahora; if (ahora - dejoDesde > 2500) { comenta = null; dejoDesde = 0; } }
+  return comenta;
+}
+const NADA = JSON.stringify({ persona: false, pantalla: false });
+// De un lienzo salen imágenes solo cuando Zoom lo dibuja: con algo quieto (una foto) no sale ninguna, y una tablet que recién
+// llega no vería nada. Se repite la última cada medio segundo; en otro hilo, para no demorar a las demás.
+const REPETIDOR = URL.createObjectURL(new Blob([`onmessage = async ({ data: { entra, sale } }) => {
+  const lee = entra.getReader(), pone = sale.getWriter(); let ultima = null, cuando = 0;
+  const reloj = setInterval(() => {
+    const pasaron = performance.now() - cuando;
+    if (ultima && pasaron > 400) pone.write(new VideoFrame(ultima, { timestamp: Math.round(ultima.timestamp + pasaron * 1000) })).catch(() => {});
+  }, 500);
+  for (;;) {
+    const { value, done } = await lee.read();
+    if (done) break;
+    if (ultima) ultima.close();
+    ultima = value.clone(); cuando = performance.now();
+    pone.write(value).catch(() => {});
+  }
+  clearInterval(reloj); if (ultima) ultima.close();
+  await pone.close().catch(() => {}); close();
+};`], { type: 'text/javascript' }));
+function sacarDe(lienzo) {
+  const cruda = lienzo.captureStream().getVideoTracks()[0];
+  if (!window.MediaStreamTrackGenerator || !window.MediaStreamTrackProcessor) return { pista: cruda, cruda };
+  const pista = new MediaStreamTrackGenerator({ kind: 'video' }), entra = new MediaStreamTrackProcessor({ track: cruda }).readable;
+  new Worker(REPETIDOR).postMessage({ entra, sale: pista.writable }, [entra, pista.writable]);
+  return { pista, cruda };
+}
+// Zoom cambia de elemento cuando cambia quien habla o lo compartido: se reemplaza la fuente sin cortar la transmisión
+function buscarFuentes() {
+  const activo = enReunion && conVideo && quiereVideo();
+  if (!activo && !fuente.persona && !fuente.pantalla && dicho === NADA) return; // sin uso no gasta nada
+  const todos = activo ? dibujos() : [], quien = activo ? quienComenta() : null;
+  const ahora = {
+    pantalla: masGrande(todos.filter(e => e.tagName === 'CANVAS' && e.width > 16 && !/-ann/.test(e.id + e.className))),
+    persona: quien == null ? null : masGrande(todos.filter(e => e.tagName === 'VIDEO' && e.videoWidth > 16 && esDe(e, quien))),
+  };
+  if (ahora.pantalla && quiere.pantalla) agrandar(ahora.pantalla);
+  for (const que of ['persona', 'pantalla']) {
+    const e = quiere[que] ? ahora[que] : null, f = fuente[que], directa = e && e.srcObject instanceof MediaStream ? e.srcObject.getVideoTracks()[0] : null;
+    if (f && e === f.e && f.directa === directa && f.pista.readyState === 'live') continue;
+    if (!f && !e) continue;
+    if (f) { f.pista.stop(); if (f.cruda) f.cruda.stop(); }
+    fuente[que] = e ? { e, directa, ...(directa ? { pista: directa.clone() } : sacarDe(e)) } : null;
+    if (e) fuente[que].pista.contentHint = 'motion'; // lo que importa es la fluidez
+    for (const p of pares.values()) p[que]?.replaceTrack(fuente[que]?.pista || null).catch(() => {});
+  }
+  // Al empezar a compartir, Zoom tarda cerca de un segundo en dibujar y en acomodar el tamaño
+  if (!ahora.pantalla) pantallaDesde = 0; else if (!pantallaDesde) pantallaDesde = Date.now();
+  const hay = { persona: !!ahora.persona, pantalla: !!pantallaDesde && Date.now() - pantallaDesde > 1200 }, texto = JSON.stringify(hay);
+  if (texto !== dicho) { dicho = texto; enviar({ tipo: 'video', accion: 'hay', ...hay }); }
+}
+setInterval(buscarFuentes, 300);
+// Zoom dibuja lo compartido en un recuadro chico: se lo agranda (con su proporción) para que el texto se lea
+function agrandar(lienzo) {
+  const caja = (lienzo.parentNode.host || lienzo.parentNode).closest('.react-draggable');
+  if (!caja) return;
+  for (const k of ['position', 'left', 'top', 'width', 'height', 'max-width', 'max-height', 'z-index']) caja.style.removeProperty(k);
+  const c = caja.getBoundingClientRect();
+  if (c.width < 20 || c.height < 20) return;
+  const k = Math.min(1920 / c.width, 1080 / c.height);
+  const poner = { position: 'fixed', left: '0', top: '0', width: Math.round(c.width * k) + 'px', height: Math.round(c.height * k) + 'px', 'max-width': 'none', 'max-height': 'none', 'z-index': '9999' };
+  for (const p in poner) caja.style.setProperty(p, poner[p], 'important');
+}
+// Empezar ya con buena calidad: de entrada, el navegador supone una red lenta y tarda unos segundos en subir
+const arrancarRapido = sdp => {
+  const tipos = [...sdp.matchAll(/^a=rtpmap:(\d+) (?:VP8|VP9|H264|AV1)\/90000\r?$/gm)].map(x => x[1]);
+  for (const t of tipos) {
+    const extra = 'x-google-start-bitrate=5000;x-google-min-bitrate=1000', con = new RegExp(`^(a=fmtp:${t} [^\\r\\n]*)`, 'gm');
+    sdp = con.test(sdp) ? sdp.replace(con, `$1;${extra}`) : sdp.replace(new RegExp(`^(a=rtpmap:${t} [^\\r\\n]*)`, 'gm'), `$1\r\na=fmtp:${t} ${extra}`);
+  }
+  return sdp;
+};
+function cortarVideo(de) { pares.get(de)?.pc.close(); pares.delete(de); }
+async function responderVideo({ de, sdp }) {
+  cortarVideo(de);
+  const pc = new RTCPeerConnection(), par = { pc };
+  pares.set(de, par);
+  medidas = 0;
+  pc.onconnectionstatechange = () => { if (/failed|closed/.test(pc.connectionState) && pares.get(de) === par) cortarVideo(de); };
+  await pc.setRemoteDescription({ type: 'offer', sdp: arrancarRapido(sdp) });
+  const canales = pc.getTransceivers(); // en este orden los pide el dispositivo
+  for (const [i, que] of ['persona', 'pantalla'].entries()) {
+    canales[i].direction = 'sendonly';
+    par[que] = canales[i].sender;
+    await par[que].replaceTrack(fuente[que]?.pista || null);
+  }
+  await pc.setLocalDescription(await pc.createAnswer());
+  for (const [que, tope] of [['persona', 2500000], ['pantalla', 8000000]]) {
+    const p = par[que].getParameters();
+    p.encodings[0].maxBitrate = tope; p.encodings[0].maxFramerate = 30; p.degradationPreference = 'maintain-framerate';
+    await par[que].setParameters(p).catch(() => {});
+  }
+  if (pc.iceGatheringState !== 'complete') await new Promise(r => { pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') r(); }; setTimeout(r, 1000); });
+  if (pares.get(de) !== par) return; // mientras tanto lo volvió a pedir: esta respuesta ya no sirve
+  enviar({ tipo: 'video', accion: 'respuesta', para: de, sdp: pc.localDescription.sdp });
+}
+function recibirVideo(m) {
+  if (m.accion === 'opciones') {
+    quiere.persona = !!m.persona; quiere.pantalla = !!m.pantalla; dicho = '';
+    if (enReunion && !conVideo && quiereVideo()) reentrarConVideo();
+  }
+  if (m.accion === 'oferta') responderVideo(m).catch(e => enviar({ tipo: 'video', accion: 'medida', texto: 'error al responder: ' + e.message }));
+  if (m.accion === 'cortar') cortarVideo(m.de);
+}
+// Para el registro, al empezar y cada 5 minutos: cuántas imágenes por segundo entran de Zoom y cuántas salen
+let medidas = 0;
+setInterval(async () => {
+  if (!pares.size || (!fuente.persona && !fuente.pantalla) || medidas++ % 20) return;
+  const t = [];
+  for (const [de, p] of pares) for (const que of ['persona', 'pantalla']) {
+    if (!fuente[que]) continue;
+    let entra = '', sale = '';
+    for (const s of (await p[que].getStats()).values()) {
+      if (s.type === 'media-source') entra = `entra ${s.width}x${s.height} a ${Math.round(s.framesPerSecond || 0)}/s`;
+      if (s.type === 'outbound-rtp') sale = `sale ${s.frameWidth}x${s.frameHeight} a ${Math.round(s.framesPerSecond || 0)}/s (límite: ${s.qualityLimitationReason})`;
+    }
+    t.push(`${que} [${de}] ${entra}, ${sale}`);
+  }
+  if (t.length) enviar({ tipo: 'video', accion: 'medida', texto: t.join(' · ') });
+}, 15000);
+
 function conectar() {
   ws = new WebSocket(`ws://${location.host}/ws?rol=motor`);
   ws.onopen = () => informar(enReunion ? 'conectado' : 'desconectado');
@@ -102,6 +268,7 @@ function conectar() {
     const m = JSON.parse(e.data);
     if (m.tipo === 'zoom' && m.accion === 'conectar') entrar(m);
     if (m.tipo === 'zoom' && m.accion === 'salir') salir();
+    if (m.tipo === 'video') recibirVideo(m);
   };
   ws.onclose = async () => {
     if (recargando) return;

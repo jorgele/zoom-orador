@@ -13,6 +13,7 @@ import { leerJSON, guardarJSON } from './archivos.js';
 import { avisarPuente } from './cambios.js';
 import { clientes, enviar } from './conexiones.js';
 import { ahoraISO, textoLimpio } from './util.js';
+import { bateriaDe } from './baterias.js';
 
 const ROLES = ['orador', 'asistente'];
 export const esRol = rol => ROLES.includes(rol);
@@ -148,7 +149,7 @@ export const dispositivosPublicos = () => ({
     const [ws] = conexionesDe(a).slice(-1); // la IP actual puede no ser la que tenía al aprobarlo
     return {
       id: idPublico(a), rol: a.rol, nombre: a.nombre, equipo: a.equipo, ip: ws?.ip || a.ip, desde: a.desde, conectado: !!ws,
-      codigo: codigoDe(a.huella), visto: a.visto,
+      codigo: codigoDe(a.huella), visto: a.visto, bateria: ws ? bateriaDe(a.huella) : null,
     };
   }),
   diasRecuerdo: DIAS_RECUERDO,

@@ -122,3 +122,44 @@ test('barreras de la red', { skip }, conRed({}, async p => {
   raro.mandar({ tipo: 'hola', id: 'corto' });
   await hasta(() => raro.cerrada, 'que se cierre a quien no se identifica bien');
 }));
+
+test('un mensaje mal armado no cierra el programa, ni antes ni después de la aprobación', { skip }, conRed({ 'dispositivos.json': [aprobado(1, 'Tablet', 'asistente', { visto: hace(1) })] }, async p => {
+  const panel = await p.panel(), raro = { toString: 1, valueOf: 1 };
+  for (const mas of [{ id: [id(2)] }, { equipo: raro }, { nombre: raro }]) assert.ok((await p.presentarse(2, mas)).cerrada, JSON.stringify(mas));
+  const espera = await p.presentarse(2), asistente = await p.presentarse(1);
+  espera.mandar({ tipo: 'nombre', nombre: raro });
+  for (const m of [{ tipo: raro }, { tipo: 'crono', accion: raro }, { tipo: 'mensaje', texto: raro }, { tipo: 'renombrarme', nombre: raro }]) asistente.mandar(m);
+  asistente.mandar({ tipo: 'mensaje', texto: 'Sigue andando' });
+  await hasta(() => panel.estado.mensaje?.texto === 'Sigue andando', 'que siga andando');
+  assert.deepEqual([panel.cerrada, espera.cerrada, asistente.cerrada], [false, false, false]);
+}));
+
+test('al pasar de orador a asistente se le corta el video', { skip }, conRed({ 'config.json': { cuentas: [], video: { persona: false, pantalla: true } }, 'dispositivos.json': [aprobado(1, 'Tablet', 'orador', { visto: hace(1) })] }, async p => {
+  const motor = await p.motor(), panel = await p.panel(), tablet = await p.presentarse(1), video = a => motor.recibio('video').filter(m => m.accion === a);
+  tablet.mandar({ tipo: 'verVideo', sdp: 'hola' });
+  const { de } = await hasta(() => video('oferta')[0], 'el pedido');
+  panel.mandar({ tipo: 'dispositivo', accion: 'cambiarRol', id: panel.estado.dispositivos.aprobados[0].id, rol: 'asistente' });
+  await hasta(() => video('cortar').some(m => m.de === de), 'que se corte');
+  motor.mandar({ tipo: 'video', accion: 'respuesta', para: de, sdp: 'tarde' });
+  await pausa(200);
+  assert.deepEqual(tablet.recibio('video'), []);
+}));
+
+test('la batería de un dispositivo la ve solo el panel', { skip }, conRed({ 'dispositivos.json': [aprobado(1, 'Tablet', 'orador', { visto: hace(1) }), aprobado(2, 'Teléfono', 'asistente', { visto: hace(1) })] }, async p => {
+  const panel = await p.panel(), tablet = await p.presentarse(1), telefono = await p.presentarse(2);
+  const de = nombre => panel.estado.dispositivos.aprobados.find(a => a.nombre === nombre).bateria;
+  await hasta(() => telefono.estado && panel.estado.asistentes === 1, 'que entren');
+  assert.equal(de('Tablet'), null, 'mientras no la informa');
+  const antes = telefono.recibidos.length;
+  tablet.mandar({ tipo: 'bateria', nivel: 64, cargando: false });
+  telefono.mandar({ tipo: 'bateria', nivel: 30, cargando: true });
+  await hasta(() => de('Tablet') && de('Teléfono'), 'las dos baterías');
+  assert.deepEqual([de('Tablet'), de('Teléfono')], [
+    { nivel: 64, cargando: false, porHora: null, minutos: null, poca: false }, { nivel: 30, cargando: true, porHora: null, minutos: null, poca: false }]);
+  tablet.mandar({ tipo: 'bateria', nivel: 'mucha', cargando: 1 });
+  await pausa(150);
+  assert.equal(de('Tablet').nivel, 64, 'lo que no sirve se ignora');
+  assert.equal(telefono.recibidos.length, antes, 'a los dispositivos no les llega nada');
+  tablet.close();
+  await hasta(() => de('Tablet') === null, 'desconectada, no se muestra');
+}));

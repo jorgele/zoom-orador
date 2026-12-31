@@ -64,6 +64,12 @@
   .esSolo .dibujo .renglones { display: none; }
   .esSolo .dibujo b { font-size: 1.55rem; }
   .esSolo .dibujo b.largo { font-size: 1.15rem; }
+  /* Con el reloj arriba o abajo de la lista */
+  .modoVista:not(.esSolo)[data-pos=arriba] .dibujo, .modoVista:not(.esSolo)[data-pos=abajo] .dibujo { flex-direction: column; }
+  .modoVista:not(.esSolo)[data-pos=arriba] .dibujo { flex-direction: column-reverse; }
+  .modoVista:not(.esSolo)[data-pos=arriba] .renglones, .modoVista:not(.esSolo)[data-pos=abajo] .renglones { flex: 0 0 auto; width: 100%; margin: 0; }
+  .modoVista[data-pos=arriba] .dibujo i, .modoVista[data-pos=abajo] .dibujo i { margin: 4px 0; }
+  .modoVista[data-pos=arriba] .dibujo i:last-child, .modoVista[data-pos=abajo] .dibujo i:last-child { display: none; }
 
   /* Cronómetro */
   .modos { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
@@ -92,7 +98,9 @@
   #orador.hay > summary { color: #1a7f37; }
   .ajuste { display: flex; align-items: center; justify-content: space-between; padding: .5rem 0; border-top: 1px solid var(--suave); }
   .ajuste:first-of-type { border-top: none; margin-top: .4rem; }
+  .ajuste label { font-size: inherit; color: inherit; cursor: pointer; } /* como los demás renglones */
   .ajuste .grupo button { padding: .3rem .7rem; min-width: 2.6rem; margin-left: .25rem; }
+  .ajuste .grupo button[aria-pressed=true] { background: #185fa5; border-color: #185fa5; color: #fff; font-weight: 600; }
   /* Interruptor (casilla con forma de switch) */
   .interruptor { position: relative; display: inline-block; width: 2.9rem; height: 1.6rem; flex: 0 0 auto; }
   .interruptor input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 1; }
@@ -126,6 +134,9 @@
   .pendiente input { width: 100%; max-width: 22rem; margin-top: .25rem; padding: .45rem .6rem; font-size: 1rem; border: 1px solid #c9ced6; border-radius: 8px; }
   .dispositivos .nombreDisp { font-weight: 700; }
   .dispositivos .equipo { color: #8a929c; font-size: .85rem; }
+  .bateria { color: #4a5560; font-size: .85rem; white-space: nowrap; }
+  .bateria.poca { padding: 0 .4rem; border-radius: 4px; background: #c62828; color: #fff; font-weight: 700; }
+  .bateria.sinDato { color: #8a929c; }
   #avisoApp { margin-bottom: .8rem; padding: .9rem 1rem; border: 2px solid #c62828; background: #fdecec; border-radius: 12px; }
   #avisoApp b { display: block; color: #b71c1c; margin-bottom: .2rem; }
   #cambioIP { margin-bottom: .8rem; padding: .9rem 1rem; border: 2px solid #c62828; background: #fdecec; border-radius: 12px; }
@@ -168,15 +179,26 @@
   #compartirOk { display: block; min-height: 1.2em; margin-top: .3rem; color: #1a7f37; }
   .error { color: #c62828; font-size: .9rem; margin-top: .5rem; }
 
+  /* Video para el orador: solo con la cuenta de Zoom. Con la reunión abierta se atenúa, menos su "?" */
+  #videoOrador .ajuste { border-top: 1px solid var(--suave); margin-top: 0; }
+  #videoOrador .ajuste label { display: inline; }
+  #videoOrador.apagado label { color: #a3abb5; cursor: not-allowed; }
+  #videoOrador.apagado .interruptor { opacity: .4; }
+  #videoOrador.apagado input { cursor: not-allowed; }
   /* Ayuda: botón (i) junto a cada sección; al tocarlo se abre una burbuja con la explicación */
   .info { display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; padding: 0; margin: 0 0 0 .35rem;
           border-radius: 50%; border: 1px solid #9fb3cc; background: #f0f5fb; color: #0b62c4; font: italic 700 .78rem Georgia, serif;
           vertical-align: middle; cursor: pointer; line-height: 1; }
+  .info.duda::before { content: "?"; font-style: normal; }
   .info::before { content: "i"; } /* la letra va por CSS: así no se suma al título para los lectores de pantalla */
   .info:hover, .info[aria-expanded="true"] { background: #0b62c4; color: #fff; border-color: #0b62c4; }
   #burbuja { position: fixed; z-index: 60; max-width: 20rem; background: #1d232b; color: #f3f5f8; font-size: .88rem; line-height: 1.45;
              padding: .7rem .85rem; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+  #burbuja { white-space: pre-line; }
+  #burbuja button { display: block; margin-top: .6rem; font-size: .88rem; }
   #burbuja::before { content: ""; position: absolute; left: var(--flecha, 1rem); width: 10px; height: 10px; background: #1d232b; transform: rotate(45deg); }
+  #burbuja.costado { max-height: calc(100vh - 16px); overflow-y: auto; }
+  #burbuja.costado::before { display: none; }
   #burbuja.abajo::before { top: -5px; }
   #burbuja.arriba::before { bottom: -5px; }
   .barra .ayudaBoton { font-size: .85rem; padding: .3rem .7rem; }
@@ -203,12 +225,12 @@
 <div class="barra">
   <h1>Zoom → Orador</h1>
   <button type="button" class="ayudaBoton" id="verRecorrido" title="Recorrido por el panel">❓ Ayuda</button>
-  <span id="conexiones" title="Participantes de la reunión ahora, y el máximo que hubo a la vez en esta sesión. No cuenta la conexión de Zoom Orador" hidden></span>
+  <span id="conexiones" title="Participantes de la reunión ahora, y el máximo que hubo a la vez en esta sesión. No cuenta al anfitrión ni la conexión de Zoom Orador" hidden></span>
   <span id="estado">Cargando…</span>
   <span id="enReunionCtrl" hidden><button type="button" id="salir">Desconectar de la reunión</button></span>
 </div>
 
-<div id="versionNueva" class="pendiente" hidden><b>Hay una versión nueva del programa en la carpeta.</b> Para usarla, salí de Zoom Orador (clic derecho en su ícono junto al reloj → <b>Salir</b>) y abrilo de nuevo.</div>
+<div id="versionNueva" class="pendiente" hidden><b>Hay una versión nueva del programa en la carpeta.</b> Para usarla, salí de Zoom Orador (clic derecho en su ícono junto al reloj → <b>Salir de Zoom Orador</b>) y abrilo de nuevo.</div>
 
 <!-- Versión nueva publicada en GitHub -->
 <div id="actualizacion" class="pendiente" hidden>
@@ -229,7 +251,7 @@
   <p class="ayuda" id="ayudaInicial" hidden>Agregá la cuenta de Zoom de cada congregación que use esta PC.
   Después, al conectar, elegís cuál usar. Si todavía no tenés los datos de Zoom, tocá
   <a href="#" class="tutorialZoom">cómo crear las credenciales</a>.</p>
-  <p class="ayuda" id="ayudaApp">¿No podés crear las credenciales? <button type="button" class="enlace usarApp">Conectarse a la reunión abierta (sin credenciales)</button><button type="button" class="info" aria-label="¿Qué es esto?" id="ayudaReunionAbierta" data-ayuda="Usa la reunión que ya tenés abierta en la aplicación de Zoom de esta PC: no hace falta número, código ni credenciales. Entrá a la reunión como siempre y abrí Participantes (la ventana de la reunión puede quedar detrás de otras, pero no achicada a la ventanita flotante). Zoom Orador lee esa lista: nombres, manos levantadas y micrófonos. Si Zoom cambia su aplicación, puede dejar de funcionar."></button></p>
+  <p class="ayuda" id="ayudaApp">¿No podés crear las credenciales? <button type="button" class="enlace usarApp">Conectarse a la reunión abierta (sin credenciales)</button><button type="button" class="info" aria-label="¿Qué es esto?" id="ayudaReunionAbierta" data-ayuda="Usa la reunión que ya tenés abierta en la aplicación de Zoom de esta PC: no hace falta número, código ni credenciales. Entrá a la reunión como siempre y abrí Participantes (la ventana de la reunión puede quedar detrás de otras, pero no achicada a la ventanita flotante). Zoom Orador lee esa lista: nombres, manos levantadas y micrófonos. Mientras compartís la pantalla, Zoom la esconde: vuelve sola al terminar. No puede mostrar el video de la reunión: para eso hace falta conectarse con tu cuenta de Zoom. Si Zoom cambia su aplicación, puede dejar de funcionar."></button></p>
   <p class="ayuda" id="ayudaSolo">¿No vas a mostrar participantes? <button type="button" class="enlace" id="usarSolo">Usar solo el cronómetro y los mensajes (sin Zoom)</button></p>
   <ul id="listaCuentas" class="dispositivos"></ul>
   <form id="formConfig">
@@ -266,7 +288,7 @@
 <div id="controles" hidden>
   <div class="tarjeta modoVista" id="modoPantalla">
     <div class="dibujo" aria-hidden="true"><div class="renglones"><i></i><i></i><i></i><i></i></div><b class="dibujoReloj">00:00</b></div>
-    <div><h2>El orador ve ahora<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Elegí qué ve el orador. “Solo cronómetro” quita la lista de participantes y agranda el reloj: el orador ve nada más que el cronómetro y los mensajes. No desconecta la reunión: al volver a “Participantes”, la lista aparece en el momento. También sirve sin ninguna reunión de Zoom. Un asistente también lo puede cambiar."></button></h2>
+    <div><h2>El orador ve ahora<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Elegí qué ve el orador. “Participantes” muestra a los que están en la reunión, menos el anfitrión. “Solo cronómetro” quita la lista y agranda el reloj: el orador ve nada más que el cronómetro y los mensajes. Si está prendida la opción “Pantalla compartida”, también ve lo que se comparte, debajo del reloj. No desconecta la reunión: al volver a “Participantes”, la lista aparece en el momento. También sirve sin ninguna reunión de Zoom. Un asistente también lo puede cambiar."></button></h2>
     <div class="modoNombre" aria-live="polite">Participantes y cronómetro</div></div>
     <span class="selector" role="group" aria-label="El orador ve">
       <button type="button" id="vistaTodo" data-solo="no" aria-pressed="true">👥 Participantes</button>
@@ -298,7 +320,7 @@
     </div>
 
     <form class="tarjeta" id="formMensaje">
-      <h2>Mensaje al orador<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Un texto corto (hasta 128 letras) que el orador ve abajo de la lista. Al enviarlo aparece en grande 10 segundos. “Destacar de nuevo” lo vuelve a mostrar en grande; “Llamar la atención” hace destellar en rojo la pantalla del orador."></button></h2>
+      <h2>Mensaje al orador<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Un texto corto (hasta 128 letras) que el orador ve junto al cronómetro. Al enviarlo aparece en grande 10 segundos. “Destacar de nuevo” lo vuelve a mostrar en grande; “Llamar la atención” hace destellar en rojo la pantalla del orador."></button></h2>
       <input id="textoMensaje" maxlength="128" autocomplete="off" placeholder="Ej.: Quedan 5 minutos">
       <div class="contador"><span id="letras">0</span>/128</div>
       <div class="fila llena"><button type="submit" class="boton-principal">Enviar (se destaca 10 s)</button></div>
@@ -311,20 +333,28 @@
     </form>
   </div>
 
-  <details class="seccion">
-    <summary>Ajustes de la pantalla del orador<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Tamaño de la letra de la lista y del cronómetro en las pantallas del orador, y si se ve la hora actual debajo del cronómetro. Se guardan para la cuenta de Zoom en uso (la conexión a la reunión abierta tiene los suyos) y se mantienen aunque se reinicie o actualice el programa. El orador también puede cambiar la letra desde su pantalla."></button></summary>
+  <details class="seccion" id="ajustesOrador">
+    <summary>Ajustes de la pantalla del orador<button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Tamaño de la letra de la lista y del cronómetro en las pantallas del orador, dónde va el cronómetro y si se ve la hora actual debajo de él. También el video de la reunión, sin sonido: quien está comentando y la pantalla que se comparte aparecen en una ventana grande, con las manos levantadas arriba, y se van solas. Posición: arriba o abajo de los participantes, con cualquier pantalla; “Automática” lo pone al costado si la pantalla es ancha y abajo si es vertical. Se guardan para la cuenta de Zoom en uso (la conexión a la reunión abierta tiene los suyos), menos el video, que es igual para todas, y se mantienen aunque se reinicie o actualice el programa. El orador también puede cambiar los dos tamaños desde su pantalla."></button></summary>
     <div class="ajuste"><span>Letra de la lista y del mensaje</span>
       <span class="grupo"><button type="button" data-escala="menos">A−</button><button type="button" data-escala="normal" title="Volver a 100%"><span id="escValor">100%</span></button><button type="button" data-escala="mas">A+</button></span></div>
     <div class="ajuste"><span>Tamaño del cronómetro</span>
       <span class="grupo"><button type="button" data-escala="menos" data-que="crono">−</button><button type="button" data-escala="normal" data-que="crono" title="Volver a 100%"><span id="ecValor">100%</span></button><button type="button" data-escala="mas" data-que="crono">+</button></span></div>
+    <div class="ajuste"><span>Posición del cronómetro</span>
+      <span class="grupo" role="group" aria-label="Posición del cronómetro"><button type="button" data-posicion="arriba" title="Arriba de los participantes">Arriba</button><button type="button" data-posicion="abajo" title="Abajo de los participantes">Abajo</button><button type="button" data-posicion="auto" title="Al costado si la pantalla es ancha; abajo si es vertical">Automática</button></span></div>
     <div class="ajuste"><label for="horaActual">Mostrar hora actual</label>
       <span class="interruptor"><input type="checkbox" id="horaActual"><span></span></span></div>
+    <div id="videoOrador">
+      <div class="ajuste"><span><label for="verPersona">Video de quien habla</label><button type="button" class="info duda" aria-label="¿Qué hace falta para ver a quien habla?" data-con-cuenta data-ayuda="El orador ve a quien está comentando con la cámara prendida, sin sonido. En “Solo cronómetro” no aparece."></button></span>
+        <span class="interruptor"><input type="checkbox" id="verPersona" data-video="persona"><span></span></span></div>
+      <div class="ajuste"><span><label for="verPantalla">Pantalla compartida</label><button type="button" class="info duda" aria-label="¿Qué hace falta para ver la pantalla compartida?" data-con-cuenta data-ayuda="El orador ve la pantalla que se comparte en la reunión, sin sonido. También en “Solo cronómetro”: el reloj sube y la pantalla va debajo."></button></span>
+        <span class="interruptor"><input type="checkbox" id="verPantalla" data-video="pantalla"><span></span></span></div>
+    </div>
   </details>
 </div>
 
 <!-- Dispositivos: se pliega solo cuando hay una pantalla del orador conectada -->
 <details class="seccion" id="orador" open hidden>
-  <summary><span id="resumenOrador">Oradores: 0 · Asistentes: 0</span><button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Las tablets y teléfonos conectados. Orador: solo ve la lista, el cronómetro y los mensajes. Asistente: además maneja el cronómetro y los mensajes, sin acceso a Zoom. Para sumar uno, tocá “Conectar un dispositivo” y aprobalo acá. Se aprueba una sola vez: en la lista se ven los que están conectados ahora, y los demás se recuerdan 45 días desde la última vez que se conectaron."></button> <button type="button" id="conectarDispositivo">📱 Conectar un dispositivo</button></summary>
+  <summary><span id="resumenOrador"><span id="cuantosOradores">Oradores: 0</span><span id="bateriaOradores"></span> · <span id="cuantosAsistentes">Asistentes: 0</span><span id="bateriaAsistentes"></span></span><button type="button" class="info" aria-label="¿Qué es esto?" data-ayuda="Las tablets y teléfonos conectados. Orador: solo ve la lista, el cronómetro, los mensajes y, si está prendido, el video. Asistente: maneja el cronómetro, los mensajes y qué ve el orador; no ve la lista ni tiene acceso a Zoom. Para sumar uno, tocá “Conectar un dispositivo” y aprobalo acá. Se aprueba una sola vez: en la lista se ven los que están conectados ahora, y los demás se recuerdan 45 días desde la última vez que se conectaron. 🔋 es la batería de cada uno y, después de un rato, cuánto baja por hora; se pone en rojo si queda poca o si se está gastando muy rápido. Los iPhone, los iPad y Firefox no la informan."></button> <button type="button" id="conectarDispositivo">📱 Conectar un dispositivo</button></summary>
   <ul id="aprobados" class="dispositivos"></ul>
   <!-- Aprobados que ahora no están conectados: plegados, para que no molesten -->
   <details class="detalle recordados" id="recordados" hidden>
@@ -357,11 +387,12 @@
     <a id="qrDireccion" target="_blank"></a>
     <div id="qrOtras"></div>
     <p class="ayuda">Cuando se conecte, aparece acá mismo para ponerle nombre y elegir si es <b>orador</b> (solo ve la pantalla)
-    o <b>asistente</b> (además maneja el cronómetro y los mensajes).</p>
+    o <b>asistente</b> (maneja el cronómetro y los mensajes).</p>
     <details class="detalle">
       <summary>¿El navegador avisa "conexión no privada"?</summary>
       <p class="ayuda">Es normal la primera vez: <b>Configuración avanzada → Continuar</b>. Para no verlo más, en ese
-      dispositivo tocá <b>Certificado</b> y seguí los pasos.<br>
+      dispositivo abrí el ⚙ (en el del orador, manteniéndolo apretado 2 segundos), tocá <b>Instalar</b> en <b>Certificado de
+      seguridad</b> y seguí los pasos.<br>
       Huella del certificado de esta PC: <code id="huella"></code></p>
     </details>
     </div>
@@ -510,11 +541,12 @@ $('cancelarCuenta').onclick = limpiarFormCuenta;
 $('cerrarCuentas').onclick = cerrarCuentas;
 
 // ---- Tutorial para crear las credenciales de Zoom: en una ventana aparte, al lado del panel ----
-todos('.tutorialZoom', b => b.onclick = e => {
+function verTutorial(e) {
   e.preventDefault();
   const v = window.open('/tutorial-zoom', 'tutorialZoom', 'width=820,height=900');
   if (v) v.focus(); else location.href = '/tutorial-zoom';
-});
+}
+todos('.tutorialZoom', b => { b.onclick = verTutorial; });
 
 // ---- Conectar dispositivos: código QR y dirección ----
 let direccionesQR = [];
@@ -651,8 +683,8 @@ function mostrarZoom(m = ultimo) {
   ultimo = m;
   const z = m.zoom, modoApp = z.modo === 'app', leyendo = modoApp && z.estado === 'conectado', sigue = enCurso(z);
   leyoApp = leyendo || (modoApp && leyoApp);
-  // Mientras arranca ("Buscando…"), o si el orador no está viendo la lista, no hace falta alarmar
-  mostrarAvisoApp(modoApp && !leyendo && !soloCrono && !/^Buscando/.test(z.detalle) ? z.detalle : '');
+  // Mientras arranca ("Buscando…"), se comparte la pantalla o el orador no está viendo la lista, no hace falta alarmar
+  mostrarAvisoApp(modoApp && !leyendo && !soloCrono && !z.compartiendo && !/^Buscando/.test(z.detalle) ? z.detalle : '');
   const seUsabaIgual = sinCuentaAntes; sinCuentaAntes = sinCuentaIgual();
   $('enReunionCtrl').hidden = !sigue || !seUsa();
   if (!configurado) $('controles').hidden = !seUsa();
@@ -704,6 +736,7 @@ function mostrarDispositivos(d) {
   // El título empieza siempre igual: así el ícono de la bandeja encuentra esta ventana
   document.title = pendientes.length ? `Zoom Orador · (${pendientes.length}) dispositivo esperando` : 'Zoom Orador';
 
+  mostrarBaterias(aprobados);
   // A la vista, solo los conectados; los demás aprobados quedan plegados en "recordados". De cada uno, nombre, rol, código, IP y tipo de aparato
   const orden = aprobados.slice().sort((a, b) => a.rol.localeCompare(b.rol) || a.nombre.localeCompare(b.nombre, 'es'));
   const ordenar = (a, accion, mas) => enviar({ tipo: 'dispositivo', accion, id: a.id, ...mas });
@@ -713,6 +746,7 @@ function mostrarDispositivos(d) {
     el('span', { className: 'nombreDisp', textContent: a.nombre + ' ' }),
     el('span', { className: `rol ${a.rol}`, textContent: a.rol === 'asistente' ? 'Asistente' : 'Orador' }),
     el('span', { className: 'equipo', textContent: a.conectado ? ` ${a.codigo} · ${a.ip} ` : ` ${a.codigo} · ${ultimaVez(a.visto)} · recordado hasta el ${recordadoHasta(a.visto, d.diasRecuerdo)} ` }),
+    a.conectado ? fichaBateria(a.bateria) : '',
     boton('✏️ Cambiar nombre', () => {
       const n = (prompt(`Nombre del dispositivo (ahora: ${a.nombre}):`, a.nombre) || '').trim();
       if (n && n !== a.nombre) ordenar(a, 'renombrar', { nombre: n });
@@ -729,6 +763,21 @@ function mostrarDispositivos(d) {
   $('resumenRecordados').textContent = `Recordados, sin conectar (${recordados.length})`;
   $('ayudaRecordados').textContent = `Entran solos cuando se vuelven a conectar. Si pasan ${d.diasRecuerdo} días sin conectarse, se olvidan y hay que aprobarlos de nuevo.`;
   $('listaRecordados').replaceChildren(...recordados.map(ficha));
+}
+// ---- Batería de los dispositivos (la informa cada uno; ver servidor/baterias.js) ----
+const textoBateria = b => `${b.cargando ? '🔌' : '🔋'} ${b.nivel}%`;
+const duracion = min => (min >= 90 ? `${Math.round(min / 60)} h` : `${Math.max(5, Math.round(min / 5) * 5)} min`);
+function fichaBateria(b) {
+  if (!b) return el('span', { className: 'bateria sinDato', textContent: '🔋 sin dato', title: 'Este dispositivo no informa su batería (los iPhone, los iPad y Firefox no lo permiten)' });
+  const ritmo = b.cargando ? ' cargando' : b.porHora ? ` · baja ${b.porHora}% por hora: le quedan ≈ ${duracion(b.minutos)}` : '';
+  return el('span', { className: 'bateria' + (b.poca ? ' poca' : ''), textContent: textoBateria(b) + ritmo });
+}
+// En el título de la sección, que se pliega sola: tiene que verse sin abrir nada
+function mostrarBaterias(aprobados) {
+  for (const [rol, id] of [['orador', 'bateriaOradores'], ['asistente', 'bateriaAsistentes']]) {
+    const conDato = aprobados.filter(a => a.rol === rol && a.conectado && a.bateria);
+    $(id).replaceChildren(...conDato.flatMap(a => [' ', el('span', { className: 'bateria' + (a.bateria.poca ? ' poca' : ''), textContent: textoBateria(a.bateria), title: a.nombre })]));
+  }
 }
 // Día en que se olvida si no se vuelve a conectar: "13 de febrero de 2027"
 function recordadoHasta(visto, dias) {
@@ -760,7 +809,8 @@ let oradoresAntes = 0;
 function mostrarControles(m) {
   // Resumen discreto; al conectarse el primer orador, la sección se pliega sola
   const n = m.oradores || 0;
-  $('resumenOrador').textContent = `Oradores: ${n} · Asistentes: ${m.asistentes || 0}`;
+  $('cuantosOradores').textContent = `Oradores: ${n}`;
+  $('cuantosAsistentes').textContent = `Asistentes: ${m.asistentes || 0}`;
   $('orador').classList.toggle('hay', n > 0);
   if (n > 0 && oradoresAntes === 0) $('orador').open = false;
   if (n === 0 && oradoresAntes > 0) $('orador').open = true;
@@ -775,10 +825,19 @@ function mostrarControles(m) {
   $('escValor').textContent = porciento(m.escala);
   $('ecValor').textContent = porciento(m.escalaCrono);
   $('horaActual').checked = !!m.horaActual;
+  marcarPosicion(m.posCrono);
+  mostrarVideo(m);
   mostrarMensajeEn($('mensajeActual'), m.mensaje);
+}
+// Con la reunión abierta (sin credenciales) no hay video: se ve apagado y, si lo tocan, dice por qué (ver la ayuda, al final)
+function mostrarVideo({ video, zoom }) {
+  const app = zoom.modo === 'app';
+  $('videoOrador').classList.toggle('apagado', app);
+  todos('[data-video]', x => { x.setAttribute('aria-disabled', app); x.checked = !app && video[x.dataset.video]; });
 }
 setInterval(() => mostrarReloj($('reloj'), $('relojNota')), 250);
 conectarHoraActual($('horaActual'));
+todos('[data-video]', x => { x.onchange = () => { if (!enviar({ tipo: 'video', que: x.dataset.video, valor: x.checked })) x.checked = !x.checked; }; });
 
 // ---- Compartir el programa (el enlace y sus botones, en comun.js) ----
 $('abrirCompartir').onclick = () => {
@@ -845,29 +904,52 @@ $('formReunion').onsubmit = e => {
   burbuja.id = 'burbuja'; burbuja.hidden = true; burbuja.setAttribute('role', 'tooltip');
   document.body.append(burbuja);
   let abierto = null;
-  const cerrar = () => { if (abierto) abierto.setAttribute('aria-expanded', 'false'); abierto = null; burbuja.hidden = true; };
-  function abrir(boton) {
+  const cerrar = () => {
+    if (abierto) abierto.setAttribute('aria-expanded', 'false');
+    if (abierto && burbuja.contains(document.activeElement)) abierto.focus({ preventScroll: true });
+    abierto = null; burbuja.hidden = true; };
+  const CON_CUENTA = `
+
+Hace falta conectarse con tu cuenta de Zoom: así el programa entra a la reunión y recibe el video. Con “Reunión abierta” solo lee la lista en la aplicación de Zoom de esta PC.
+
+Si las dos opciones estaban apagadas y prendés una con la reunión en curso, el programa sale y vuelve a entrar: la lista tarda unos segundos en volver.
+
+Se necesitan unas credenciales (Client ID y Client Secret). Son gratis y se crean una sola vez, en unos 5 minutos, en la página de Zoom para desarrolladores (Zoom App Marketplace), con la cuenta que abre las reuniones. Hay que ser su dueño o administrador.
+
+Después se cargan en “Cuentas de Zoom” y quedan guardadas en esta PC.`;
+  function abrir(boton, texto, conTeclado) {
     cerrar();
+    burbuja.removeAttribute('style');
     abierto = boton; boton.setAttribute('aria-expanded', 'true');
     // Lo que dice está en el botón (o en otro que explica lo mismo). Texto: nada se interpreta como HTML
-    burbuja.textContent = (boton.dataset.ayudaDe ? $(boton.dataset.ayudaDe) : boton).dataset.ayuda;
+    const conCuenta = !texto && 'conCuenta' in boton.dataset;
+    burbuja.textContent = texto || (boton.dataset.ayudaDe ? $(boton.dataset.ayudaDe) : boton).dataset.ayuda + (conCuenta ? CON_CUENTA : '');
+    if (conCuenta) burbuja.append(el('button', { type: 'button', textContent: '📖 Ver el paso a paso', onclick: verTutorial }));
     burbuja.hidden = false;
     const r = boton.getBoundingClientRect(), b = burbuja.getBoundingClientRect();
-    const izq = Math.max(8, Math.min(r.left + r.width / 2 - 18, innerWidth - b.width - 8));
-    const abajo = r.bottom + 10 + b.height < innerHeight;
-    burbuja.className = abajo ? 'abajo' : 'arriba';
+    let izq = Math.max(8, Math.min(r.left + r.width / 2 - 18, innerWidth - b.width - 8)), arriba = r.top - 10 - b.height;
+    if (r.bottom + 10 + b.height < innerHeight) { burbuja.className = 'abajo'; arriba = r.bottom + 10; }
+    else if (arriba >= 8) burbuja.className = 'arriba';
+    else { // no entra ni abajo ni arriba: al costado, entera
+      burbuja.className = 'costado';
+      arriba = Math.max(8, Math.min(r.top - b.height / 2, innerHeight - b.height - 8));
+      if (r.right + 10 + b.width < innerWidth) izq = r.right + 10; else if (r.left - 10 - b.width > 8) izq = r.left - 10 - b.width;
+    }
     burbuja.style.left = izq + 'px';
-    burbuja.style.top = (abajo ? r.bottom + 10 : r.top - 10 - b.height) + 'px';
+    burbuja.style.top = arriba + 'px';
     burbuja.style.setProperty('--flecha', (r.left + r.width / 2 - izq - 5) + 'px');
+    if (conTeclado && conCuenta) burbuja.querySelector('button').focus({ preventScroll: true }); // está al final de la página: con Tab no se llega
   }
   // Los (i) están dentro de títulos, etiquetas y resúmenes plegables: el toque no debe abrir/cerrar nada más
   document.addEventListener('click', e => {
     const b = e.target.closest('.info');
-    if (b) { e.preventDefault(); e.stopPropagation(); return abierto === b ? cerrar() : abrir(b); }
+    if (b) { e.preventDefault(); e.stopPropagation(); return abierto === b ? cerrar() : abrir(b, '', e.detail === 0); }
+    const apagada = e.target.closest('#videoOrador.apagado label, #videoOrador.apagado input');
+    if (apagada) { e.preventDefault(); e.stopPropagation(); return abrir(apagada.control || apagada, 'Solo disponible al conectarte con tu cuenta de Zoom'); }
     if (!burbuja.contains(e.target)) cerrar();
   }, true);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrar(); });
-  addEventListener('scroll', cerrar, true);
+  addEventListener('scroll', e => { if (e.target !== burbuja) cerrar(); }, true);
   addEventListener('resize', cerrar);
 
   // ---- Recorrido: se muestra solo la primera vez (y con el botón "Ayuda") ----
@@ -877,18 +959,19 @@ $('formReunion').onsubmit = e => {
   // su paso lleva "novedad" (el número siguiente al más alto) y "tn" (su título): a quien ya hizo el recorrido le sale
   // solo esa tarjeta, una única vez.
   const PASOS = [
-    { t: 'Bienvenido a Zoom Orador', p: ['Esta PC entra a la reunión de Zoom como un participante más ("Panel orador") y reparte la lista de participantes, el cronómetro y los mensajes a las tablets y teléfonos del lugar.', 'Te muestro en un minuto cada parte del panel. Lo podés repetir cuando quieras con el botón ❓ Ayuda.'] },
+    { t: 'Bienvenido a Zoom Orador', p: ['Esta PC toma la lista de participantes de la reunión de Zoom y la reparte, con el cronómetro y los mensajes, a las tablets y teléfonos del lugar.', 'Te muestro en un minuto cada parte del panel. Lo podés repetir cuando quieras con el botón ❓ Ayuda.'] },
     { sel: '#estado', t: 'Estado de la conexión', p: ['Acá ves siempre si Zoom Orador está conectado a la reunión, esperando que lo admitan o desconectado.'] },
-    { sel: '#panelCuentas', t: 'Cuentas de Zoom', p: ['Lo primero: cargar la cuenta de Zoom de tu congregación, con su nombre, Client ID y Client Secret.', 'Si no los tenés, el botón 📖 abre un paso a paso para crearlos en Zoom.'] },
+    { sel: '#panelCuentas', t: 'Cuentas de Zoom', p: ['Acá se carga la cuenta de Zoom de tu congregación, con su nombre, Client ID y Client Secret. El botón 📖 abre un paso a paso para crearlos en Zoom.', 'Si no podés crearlos, tocá "Conectarse a la reunión abierta (sin credenciales)": usa la reunión que ya tenés abierta en la aplicación de Zoom de esta PC. Así no hay video.'] },
     { sel: '#formReunion', t: 'Conectar la reunión', p: ['Elegí la congregación, poné el número y el código de la reunión y tocá Conectar.', 'Si hay sala de espera, admití a "Panel orador" desde Zoom.'], o: 'Con la cuenta cargada, acá vas a conectar la reunión: elegís la congregación, ponés el número y el código de la reunión y tocás Conectar.',
       // Ya conectado: el formulario no está; se señala el botón para desconectarse
       alt: '#salir', ap: ['Ya estás conectado a una reunión. Para conectar otra, primero tocá "Desconectar de la reunión": ahí vuelven a aparecer la congregación, el número y el código.'] },
     { sel: '#modoPantalla', t: 'Qué ve el orador', novedad: 1, tn: 'Novedad: solo cronómetro', p: ['Si en una asignación no hacen falta los participantes, tocá "Solo cronómetro": el orador ve nada más que el reloj, en grande, y los mensajes. La reunión sigue conectada y la lista vuelve en el momento.', 'También podés usarlo así sin conectar ninguna reunión.'], o: 'Acá vas a elegir qué ve el orador: los participantes con el cronómetro, o "Solo cronómetro": nada más que el reloj, en grande, y los mensajes. Eso último sirve también sin ninguna reunión.' },
-    { sel: '#controles .principal .tarjeta', t: 'Cronómetro', p: ['Se maneja desde acá o desde un asistente. El orador lo ve grande, y en rojo si se pasa del tiempo.'], o: 'Cuando haya una cuenta cargada, acá vas a tener el cronómetro para el orador: hacia adelante, regresivo o hasta una hora.' },
+    { sel: '#controles .principal .tarjeta', t: 'Cronómetro', p: ['Se maneja desde acá o desde un asistente. El orador lo ve grande, y en rojo si se pasa del tiempo.'], o: 'Acá vas a tener el cronómetro para el orador: hacia adelante, regresivo o hasta una hora.' },
     { sel: '#formMensaje', t: 'Mensajes al orador', p: ['Escribí un mensaje corto y aparece en la pantalla del orador, destacado 10 segundos. "Llamar la atención" hace destellar su pantalla en rojo.'], o: 'También vas a poder mandarle mensajes cortos al orador y llamarle la atención con un destello.' },
-    { sel: '#orador', t: 'Tablets y teléfonos', p: ['Con "Conectar un dispositivo" sumás uno, con un código QR o escribiendo la dirección: le ponés un nombre y lo aprobás como orador o asistente.', 'Acá ves cuáles están conectados y podés cambiarles el nombre, el rol o quitarlos.'] },
+    { sel: '#ajustesOrador', t: 'Ajustes y video', novedad: 2, tn: 'Novedad: el video de la reunión', p: ['En “Ajustes de la pantalla del orador” podés hacer que vea a quien está comentando y la pantalla que se comparte, por ejemplo una canción. Se eligen por separado y van sin sonido. La pantalla compartida se ve también en “Solo cronómetro”, debajo del reloj.', 'Hace falta conectarse con tu cuenta de Zoom.'], o: 'Acá vas a poder cambiar el tamaño de la letra y del reloj, elegir dónde va, y hacer que el orador vea a quien está comentando y la pantalla que se comparte. Para el video hace falta conectarse con tu cuenta de Zoom: con la reunión abierta no se puede.' },
+    { sel: '#orador', t: 'Tablets y teléfonos', p: ['Con "Conectar un dispositivo" sumás uno, con un código QR o escribiendo la dirección: le ponés un nombre y lo aprobás como orador o asistente.', 'Acá ves cuáles están conectados y cuánta batería les queda, y podés cambiarles el nombre, el rol o quitarlos.'] },
     { sel: '#verRecorrido', t: 'Ayuda a mano', p: ['Con este botón volvés a ver el recorrido. Y en cada sección, el botón ⓘ explica para qué sirve.'] },
-    { t: 'Siempre encendido', icono: true, p: ['Si cerrás esta ventana, Zoom Orador sigue funcionando y las pantallas no se cortan. Este ícono queda junto al reloj de Windows (si no lo ves, tocá la flechita ^): tocalo para volver al panel, o clic derecho → Salir para cerrarlo.'] },
+    { t: 'Siempre encendido', icono: true, p: ['Si cerrás esta ventana, Zoom Orador sigue funcionando y las pantallas no se cortan. Este ícono queda junto al reloj de Windows (si no lo ves, tocá la flechita ^): tocalo para volver al panel, o clic derecho → Salir de Zoom Orador para cerrarlo.'] },
   ];
   const visible = el => el && el.offsetParent !== null && el.getBoundingClientRect().height > 0;
   const NOVEDAD = Math.max(...PASOS.map(p => p.novedad || 0));

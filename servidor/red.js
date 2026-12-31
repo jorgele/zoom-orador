@@ -22,6 +22,8 @@ export const direccionesSeguras = () => ipsLocales().map(ip => `https://${ip}:${
 
 // IP de quien hace un pedido
 export const ipDe = req => sinPrefijo(req.socket.remoteAddress);
+// La dirección de esta PC a la que se conectó
+export const ipPropiaDe = req => sinPrefijo(req.socket.localAddress);
 
 // ---- Controles de acceso ----
 // Solo esta misma PC puede usar el puente y pedir firmas

@@ -14,7 +14,18 @@ Muestra al orador, en un navegador de la red local:
 
 Con **Solo cronómetro** (en el panel o en un asistente) el orador ve nada más que el cronómetro, en
 grande, y los mensajes: para las asignaciones en las que no hacen falta los participantes. No
-desconecta la reunión, y también sirve sin ninguna reunión ni cuenta de Zoom.
+desconecta la reunión, y también sirve sin ninguna reunión ni cuenta de Zoom. Si está prendida la opción
+**Pantalla compartida**, mientras se comparte algo el reloj sube y la pantalla se ve debajo.
+
+El cronómetro puede ir **arriba o abajo** de los participantes, con la pantalla apaisada o vertical
+(en "Ajustes de la pantalla del orador"). El panel muestra además **cuánta batería** le queda a cada
+tablet o teléfono conectado, salvo los iPhone, los iPad y Firefox, que no la informan.
+
+El orador también puede ver **a quien está comentando** y **la pantalla que se comparte**, sin sonido, en una
+ventana grande que aparece sobre la lista y se va sola. Son dos opciones separadas, apagadas de entrada (en
+"Ajustes de la pantalla del orador"), y hace falta conectarse con la cuenta de Zoom.
+
+En la lista no aparecen ni el anfitrión de la reunión ni la conexión del propio programa.
 
 ## Conectarse a la reunión abierta (sin credenciales)
 
@@ -22,7 +33,8 @@ No hace falta crear credenciales de Zoom (para eso hay que ser administrador de 
 **Conectarse a la reunión abierta**, se entra a la reunión como siempre, con la aplicación de Zoom de
 esta PC, se abre **Participantes** y Zoom Orador lee esa lista (nombres, manos y micrófonos) con la
 accesibilidad de Windows. La ventana de la reunión puede quedar detrás de otras,
-pero no achicada a la ventanita flotante.
+pero no achicada a la ventanita flotante. Mientras se comparte la pantalla, Zoom esconde la lista: vuelve
+sola al terminar. De esta forma no se puede ver el video.
 
 ## Instalar
 
@@ -58,14 +70,14 @@ tocar las cuentas ni los dispositivos aprobados. Solo se puede actualizar fuera 
    admitir a "Panel orador").
 4. En el dispositivo del orador, abrir la dirección `https://192.168.x.x:3443` que muestra
    el puente. La primera vez el navegador avisa "conexión no privada": tocar
-   *Configuración avanzada → Continuar*. Para que no avise más, tocar el candado 🔒 de la
-   pantalla del orador (o abrir `/certificado`) e instalar el certificado siguiendo los
+   *Configuración avanzada → Continuar*. Para que no avise más, mantener apretado 2 segundos
+   el ⚙ de la pantalla del orador, tocar **Instalar** en *Certificado de seguridad* (o abrir `/certificado`) y seguir los
    pasos para Android, iPhone/iPad, Windows o Mac. Se hace una vez por dispositivo.
 5. **Aprobar el dispositivo** (solo la primera vez): el dispositivo ve un código de 4 cifras y
    el puente muestra arriba "Un dispositivo nuevo quiere conectarse" con el mismo código.
    Ponerle un **nombre** para reconocerlo (quien tiene el dispositivo puede proponerlo mientras
-   espera) y elegir **Aceptar como orador** (solo ve la pantalla), **Aceptar como asistente** (además
-   maneja el cronómetro y los mensajes, sin acceso a Zoom) o **Rechazar**. El dispositivo entra
+   espera) y elegir **Aceptar como orador** (solo ve la pantalla), **Aceptar como asistente** (maneja
+   el cronómetro y los mensajes, sin acceso a Zoom) o **Rechazar**. El dispositivo entra
    siempre en el rol asignado; el servidor lo impone. Los aprobados quedan en
    `dispositivos.json`. El panel muestra los que están conectados (los demás quedan plegados en
    *Recordados, sin conectar*) y se les puede cambiar el nombre o el rol, o quitarlos (se les cierra la
@@ -84,7 +96,7 @@ Si Windows pregunta por el firewall, permitir el acceso solo en **redes privadas
 ## Crear la app en Zoom (una vez por cuenta)
 
 1. https://marketplace.zoom.us con **la misma cuenta que abre las reuniones**.
-2. *Develop → Build App → General App*.
+2. *Developers* (menú de la izquierda, al final) → botón azul *+* → *General app → Create*.
 3. En *Features → Embed*, activar **Meeting SDK**.
 4. Copiar *Client ID* y *Client Secret* (panel *App credentials*).
 
@@ -106,7 +118,8 @@ estos archivos junto al programa; al arrancar se mudan solos a `privado/`.)
   ningún sitio de internet), y con
   ella firma el certificado del servidor (800 días, se renueva solo si cambia la IP), todo en
   `certificado.json`. Los dispositivos del orador instalan solo la autoridad
-  (`/certificado.crt`). Desde la red solo se puede **ver** la pantalla del orador.
+  (`/certificado.crt`). Desde la red, un orador solo ve; un asistente maneja el
+  cronómetro, los mensajes y qué ve el orador.
   `certificado.json` contiene claves privadas: no compartirlo.
 - **Credenciales**: en `config.json`, en texto plano. Limitar el acceso a la carpeta al
   usuario del anfitrión. Si se filtran, regenerar el secret en el Marketplace.
@@ -117,7 +130,8 @@ estos archivos junto al programa; al arrancar se mudan solos a `privado/`.)
   el rol (orador/asistente) lo controla el servidor en cada orden.
 - **Límites**: como mucho 2 solicitudes de aprobación en espera por dirección (10 en total),
   20 conexiones por dirección y 30 mensajes de diagnóstico por minuto por dirección.
-- **Participantes de Zoom**: lo único que llega de ellos es su nombre y estado. El servidor los
+- **Participantes de Zoom**: lo que llega de ellos es su nombre, su estado y, si se prende el video, su
+  imagen (nunca el sonido). El servidor los
   valida (campos conocidos, nombre de hasta 120 caracteres, sin caracteres de control, máximo
   2000 personas) y las pantallas los muestran siempre como texto, nunca como HTML.
 - **Política de contenido (CSP)** en las páginas de la red: no pueden cargar nada de afuera ni
@@ -158,7 +172,7 @@ programas instalados lo ven en unas horas (o con *Buscar actualizaciones* al pie
   (conexión y lista), `pantalla.js` (cronómetro, mensaje y tamaños), `dispositivos.js`, `cuentas.js`,
   `rutas.js` (HTTP y firma JWT), `websocket.js`, `ordenes.js` (qué puede pedir cada uno), etcétera.
 - `public/motor.html`: la ÚNICA página que habla con Zoom (Meeting SDK, vista componente, sin
-  videos ni audio). El programa la abre en un **Edge oculto** (perfil en `motor-perfil/`), la vigila
+  audio, y con video solo si alguna de las dos opciones está prendida). El programa la abre en un **Edge oculto** (perfil en `motor-perfil/`), la vigila
   y la reabre si se cae; si había una reunión pedida, vuelve a entrar solo. Al cerrar la ventana
   negra se cierra también (sale de la reunión). Los motores huérfanos se cierran al arrancar.
 - `public/puente.html`: tablero del anfitrión. No habla con Zoom: manda órdenes ("conectar a tal
@@ -168,7 +182,7 @@ programas instalados lo ven en unas horas (o con *Buscar actualizaciones* al pie
   pestaña y, al recargarse, re-entre solo a la misma reunión con los datos guardados.
 - `public/dispositivo.html`: página única de los dispositivos de la red. Muestra la vista de
   orador o de asistente según el rol que asignó el anfitrión (lo decide el servidor), y cambia
-  de vista sin recargar. Se reconecta sola (latido cada 15 s, al volver a primer plano y al
+  de vista sin recargar. Se reconecta sola (latido cada 5 s, al volver a primer plano y al
   recuperar la red).
 - `servidor/archivos.js`: lee y guarda los JSON de `privado/` sin riesgo (escritura completa o nada, copia `.copia`; si uno
   está dañado se recupera de la copia y queda aparte como `.danado`).

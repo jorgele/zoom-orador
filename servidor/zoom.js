@@ -1,6 +1,7 @@
 // La reunión de Zoom: en qué estado está la conexión, la lista de participantes y las dos formas de leerla:
 //  - con una cuenta (credenciales): el motor, una ventana oculta del navegador (ver motor.js y public/motor.html).
 //  - la reunión abierta en la app de Zoom de esta PC, sin credenciales (modo 'app', ver lector-zoom.js).
+import { EventEmitter } from 'node:events';
 import { registro } from './programa.js';
 import { repartir, avisarPuente } from './cambios.js';
 import { abierta, enviar, puentes } from './conexiones.js';
@@ -8,6 +9,7 @@ import { leerConfig, buscarCuenta, recordarReunion } from './cuentas.js';
 import { pantalla, cambiarPerfil } from './pantalla.js';
 import { avisarEnBandeja, abrirPanel } from './escritorio.js';
 import { iniciarLector } from './lector-zoom.js';
+import { vigilarLectura } from './aviso-lectura.js';
 import { leerObjeto, sinControl, textoLimpio } from './util.js';
 
 // ---- Estado de la conexión ----
@@ -22,6 +24,9 @@ const NOMBRE_PANEL = 'Panel orador';
 let deseado = null; // la reunión pedida por el anfitrión { reunion, clave, nombre, cuenta } (para reentrar si el motor se reinicia)
 let motor = null;   // conexión con el motor
 let lector = null;  // lectura de la reunión abierta (null = no se está usando)
+
+export const delMotor = new EventEmitter(); // lo del video (ver video.js)
+export const pedirAlMotor = obj => enviar(motor, obj);
 
 export const motorListo = () => abierta(motor);
 export const enCurso = () => ['conectado', 'conectando', 'esperando'].includes(zoom.estado);
@@ -44,18 +49,19 @@ const limpiarParticipantes = l => (Array.isArray(l) ? l : []).slice(0, 2000).map
   mic: MICS.includes(p.mic) ? p.mic : 'sin',
 }));
 
-// La conexión del propio programa no es un participante: confunde en la lista y en la cuenta. El motor la marca
+// Ni el anfitrión de la reunión (es el salón) ni la conexión del propio programa son participantes: confunden en la
+// lista y en la cuenta. Con la reunión abierta, al anfitrión lo saca el lector. La conexión propia la marca el motor
 // (propio) y, si no la pudo reconocer, se la busca por el nombre con el que entró. En ese caso se saca una sola
 // (la última en entrar): puede haber una persona con el mismo nombre. "Panel orador" es siempre un panel, aunque
 // sea uno viejo que Zoom todavía no sacó.
 const mismoNombre = (p, nombre) => String(p.nombre || '').trim().toLowerCase() === nombre.toLowerCase();
-function sinLaPropia(l) {
+function soloParticipantes(l) {
   const todos = (Array.isArray(l) ? l : []).map(p => p || {});
   let propia = todos.find(p => p.propio === true);
   if (!propia && deseado) {
     propia = todos.filter(p => mismoNombre(p, deseado.nombre)).sort((a, b) => numero(b.id) - numero(a.id))[0];
   }
-  return todos.filter(p => p !== propia && !mismoNombre(p, NOMBRE_PANEL));
+  return todos.filter(p => p !== propia && p.anfitrion !== true && !mismoNombre(p, NOMBRE_PANEL));
 }
 
 // El motor repite la lista cada 3 s por las dudas. Si no cambió no hace falta mandarla de nuevo a todas las
@@ -63,7 +69,7 @@ function sinLaPropia(l) {
 const REPETIR_LISTA = 15000;
 let listaEnviada = 0;
 function ponerLista(conectado, participantes) {
-  const nueva = { conectado: !!conectado, participantes: limpiarParticipantes(sinLaPropia(participantes)) };
+  const nueva = { conectado: !!conectado, participantes: limpiarParticipantes(soloParticipantes(participantes)) };
   if (Date.now() - listaEnviada < REPETIR_LISTA && JSON.stringify(nueva) === JSON.stringify(lista)) return;
   lista = nueva;
   anotarPico();
@@ -116,6 +122,7 @@ export function conectarMotor(ws) {
   if (motorListo()) motor.close(); // un solo motor
   motor = ws;
   registro('Motor de Zoom conectado');
+  delMotor.emit('conectado');
   // Si había una reunión pedida (por ejemplo, el motor se reinició), volver a entrar
   if (deseado) alMotor({ tipo: 'zoom', accion: 'conectar', ...deseado });
   ws.on('message', msg => {
@@ -123,11 +130,13 @@ export function conectarMotor(ws) {
     if (!m || lector) return; // con la reunión abierta, el motor no manda
     if (m.tipo === 'lista') ponerLista(m.conectado, m.participantes);
     if (m.tipo === 'zoomEstado') estadoDelMotor(m);
+    if (m.tipo === 'video') delMotor.emit('video', m);
   });
   ws.on('close', () => {
     if (motor !== ws) return;
     motor = null;
     registro('Motor de Zoom desconectado');
+    delMotor.emit('desconectado');
     if (lector) return;
     vaciarLista();
     zoom = { ...zoom, estado: deseado ? 'esperando' : 'desconectado', detalle: deseado ? 'Reiniciando el motor de Zoom…' : '' };
@@ -149,9 +158,11 @@ const TEXTO_APP = {
   sinReunion: 'Entrá a la reunión con la aplicación de Zoom de esta PC',
   flotante: 'Agrandá la ventana de la reunión de Zoom (achicada a la ventanita flotante no se puede leer)',
   sinPanel: 'En la reunión de Zoom, abrí "Participantes"',
+  // Es lo esperable, no un problema: el panel lo dice sin alarmar
+  compartiendo: 'Estás compartiendo la pantalla: Zoom esconde la lista, y vuelve sola al terminar',
   error: 'No se pudo leer la reunión abierta en Zoom',
 };
-const situacionApp = (estado, detalle) => situacion(estado, detalle, { cuenta: 'Reunión abierta', modo: 'app' });
+const situacionApp = (estado, detalle, mas) => situacion(estado, detalle, { cuenta: 'Reunión abierta', modo: 'app', ...mas });
 function usarReunionAbierta() {
   if (lector) return;
   if (deseado || ['conectado', 'conectando'].includes(zoom.estado)) alMotor({ tipo: 'zoom', accion: 'salir' });
@@ -165,21 +176,17 @@ function usarReunionAbierta() {
 }
 function alLeer({ estado, detalle, participantes }) {
   if (!lector) return;
-  const seLee = estado === 'ok', seLeia = zoom.estado === 'conectado', antes = zoom;
+  const seLee = estado === 'ok', antes = zoom;
   zoom = seLee ? situacionApp('conectado')
-    : situacionApp('esperando', (TEXTO_APP[estado] || estado) + (estado === 'error' && detalle ? ` (${detalle})` : ''));
+    : situacionApp('esperando', (TEXTO_APP[estado] || estado) + (estado === 'error' && detalle ? ` (${detalle})` : ''), { compartiendo: estado === 'compartiendo' });
   if (zoom.estado !== antes.estado || zoom.detalle !== antes.detalle) registro(`Reunión abierta: ${zoom.estado}${zoom.detalle ? ' (' + zoom.detalle + ')' : ''}`);
-  // Se estaba leyendo y se dejó de poder (ventana achicada, Participantes cerrado, Zoom cerrado):
-  // la pantalla del orador queda sin lista, así que se avisa también desde el ícono junto al reloj
-  // (con "solo cronómetro" nadie está viendo la lista: se avisa recién al volver a mostrarla)
-  if (seLeia && !seLee) { sinLeer = true; if (!pantalla.soloCrono) alertarSinLeer(); }
-  if (seLee) olvidarAlerta();
-  lista = { conectado: seLee, participantes: limpiarParticipantes(participantes) };
+  aviso.lectura(estado);
+  lista = { conectado: seLee, participantes: limpiarParticipantes(soloParticipantes(participantes)) };
   anotarPico();
   repartir();
 }
 function dejarReunionAbierta() {
-  olvidarAlerta();
+  aviso.olvidar();
   lector.detener(); lector = null;
   registro('Desconectarse de la reunión abierta');
   zoom = situacion('desconectado');
@@ -187,20 +194,17 @@ function dejarReunionAbierta() {
 }
 
 // Se dejó de leer la reunión: notificación de Windows y el panel al frente (restaurado o abierto).
-// Mientras siga sin leerse, la notificación se repite cada minuto.
-let sinLeer = false, repetirAlerta = null; // sinLeer: se estaba leyendo y se dejó de poder
-function alertarSinLeer() {
-  avisarEnBandeja('alerta', `Dejó de leer la reunión: ${zoom.detalle}.`);
-  if (!puentes.size) abrirPanel();
-  clearInterval(repetirAlerta);
-  repetirAlerta = setInterval(() => avisarEnBandeja('aviso', `Sigue sin leer la reunión: ${zoom.detalle}.`), 60000);
-}
-function olvidarAlerta() { sinLeer = false; clearInterval(repetirAlerta); }
-// Sin la lista a la vista no hace falta avisar que no se puede leer; al volver a mostrarla, sí
-export function cambioLaVista() {
-  if (pantalla.soloCrono) clearInterval(repetirAlerta);
-  else if (sinLeer) alertarSinLeer();
-}
+// Mientras siga sin leerse, la notificación se repite cada minuto. Cuándo corresponde: ver aviso-lectura.js
+const aviso = vigilarLectura({
+  seMira: () => !pantalla.soloCrono,
+  avisar() {
+    registro('Aviso al anfitrión: se dejó de leer la reunión');
+    avisarEnBandeja('alerta', `Dejó de leer la reunión: ${zoom.detalle}.`);
+    if (!puentes.size) abrirPanel();
+  },
+  repetir: () => avisarEnBandeja('aviso', `Sigue sin leer la reunión: ${zoom.detalle}.`),
+});
+export const cambioLaVista = () => aviso.vista();
 
 // ---- Cerrar y reabrir el programa ----
 // Salir de la reunión y esperar la confirmación del motor (hasta 2,5 s): así Zoom no deja un "Panel orador" fantasma

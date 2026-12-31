@@ -126,6 +126,12 @@ function conectarHoraActual(interruptor) {
     if (!enviar({ tipo: 'horaActual', valor: interruptor.checked })) interruptor.checked = !interruptor.checked;
   };
 }
+// Dónde va el cronómetro respecto de los participantes: data-posicion="arriba | abajo | auto"
+todos('[data-posicion]', b => { b.onclick = () => enviar({ tipo: 'posCrono', valor: b.dataset.posicion }); });
+function marcarPosicion(posCrono) {
+  todos('[data-posicion]', b => b.setAttribute('aria-pressed', String(b.dataset.posicion === posCrono)));
+  todos('.modoVista', c => { c.dataset.pos = posCrono; }); // el dibujo también lo muestra
+}
 // Botones "Participantes" y "Solo cronómetro": data-solo="no | si"
 todos('[data-solo]', b => { b.onclick = () => enviar({ tipo: 'soloCrono', valor: b.dataset.solo === 'si' }); });
 // El cartel de esos botones (.modoVista) cambia de color, de texto y de dibujo: tiene que notarse en qué modo se está

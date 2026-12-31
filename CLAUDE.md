@@ -10,10 +10,10 @@ mensajes que manejan el **anfitrión** (puente) y los **asistentes**. Todo en es
   Reparte el estado COMPLETO por WebSocket a todos, cuando algo cambió.
   - Base: `programa.js` (carpetas, versión, puertos, registro), `util.js`, `archivos.js` (JSON de `privado/`), `windows.js` (abrir
     y frenar programas, PowerShell), `red.js` (IP), `certificados.js`, `paginas.js`.
-  - Estado: `zoom.js` (conexión, lista y reunión abierta), `pantalla.js` (cronómetro, mensaje, tamaños), `cuentas.js`, `dispositivos.js`.
+  - Estado: `zoom.js` (conexión, lista y reunión abierta), `pantalla.js` (cronómetro, mensaje, tamaños), `cuentas.js`, `dispositivos.js`, `baterias.js`, `video.js`.
   - Entradas y salidas: `rutas.js` (HTTP), `websocket.js`, `conexiones.js`, `entrada.js` (leer lo que llega), `ordenes.js` (qué puede
     pedir cada rol), `reparto.js` (qué recibe cada uno), `cambios.js` (avisar que algo cambió, sin importarse en círculo).
-  - Windows: `motor.js` (Edge oculto), `lector-zoom.js`, `bandeja.js`, `escritorio.js` (ventana y avisos), `actualizar.js`, `recuperar.js`.
+  - Windows: `motor.js` (Edge oculto), `lector-zoom.js`, `aviso-lectura.js`, `bandeja.js`, `escritorio.js` (ventana y avisos), `actualizar.js`, `recuperar.js`.
   - HTTP `127.0.0.1:3000` → solo esta PC: `/puente`, `/motor`, `/info`, `/config`, `/firma`.
   - HTTPS `:3443` → red local, SOLO IPs privadas: `/` y `/asistente` (misma página `dispositivo.html`),
     `/certificado`, `/certificado.crt`, `/diag` (diagnóstico de los teléfonos → `registro.txt`).
@@ -135,7 +135,7 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
   "dispositivo conocido" con nombre puesto y su rol marcado ★. Tras un cambio de IP NO se reconoce (localStorage por origen).
 - 1.9.2 (robustez): todo JSON de `privado/` pasa por `archivos.js` (`leerJSON`/`guardarJSON`: nunca tira error, escribe
   aparte + fsync + rename, copia `.copia`, dañado → `.danado`; si no se pudo leer, no guarda encima). Lo que llega por red
-  se lee SIEMPRE con `leerObjeto`/`leerRuta` (null si no sirve) y los pedidos HTTP van envueltos en `atender()`; toda
+  se lee SIEMPRE con `leerObjeto`/`leerRuta` (null si no sirve; lo de los dispositivos, con `leerPlano`: sin objetos adentro) y los pedidos HTTP van envueltos en `atender()`; toda
   conexión WS tiene 'error' en `servidor/websocket.js`; todo `spawn` necesita su 'error'. Con `--fondo`, `uncaughtException` →
   `reabrir()`: guarda `en-curso.json` (zoomDeseado, crono, mensaje, modo app), abre otra copia con `ZO_CAIDAS` (momentos) y
   esa lo retoma en `recuperar()`; máx. 3 en 5 min. Modo app: nombres repetidos se numeran (los que tienen mano primero).
@@ -158,6 +158,27 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
   Se guardan al tocar Conectar con la cuenta; la reunión abierta no guarda número ni código.
 - 1.11.0: `pico` {cuantos, momento} en zoom.js, en cero al conectar; `#conexiones` lo muestra (`mostrarConexiones()`). La conexión propia la
   saca `sinLaPropia()` en el servidor: `propio` del motor o, si falta, el nombre. Falta confirmarlo en una reunión real.
+- 1.12.0: `posCrono` compartido ('auto' | 'arriba' | 'abajo'; orden `{tipo:'posCrono',valor}`, panel y asistente; va en `ajustes`). Orador: clases `.franja`
+  y `.arriba` en `#vistaOrador` (nunca con `.solo`); `ajustarCrono()` ahí limita el bloque a la mitad del alto. Botones `data-posicion` (comun.js).
+- 1.12.0: `baterias.js`: cada página manda `{tipo:'bateria',nivel,cargando}` (`getBattery`, solo Chromium) al entrar y al cambiar; en memoria, por huella.
+  La ve solo el panel (`bateria` en `dispositivosPublicos()`, null = no informa); el ritmo sale de las bajadas de la última hora.
+- 1.12.0: estado `compartiendo` del lector (ventana `ZPFloatToolbarClass` o un botón "Detener uso compartido"/"Stop share") → `zoom.compartiendo`, sin alarma.
+  Cuándo avisar lo decide `aviso-lectura.js` (espera 3 s; 8 s al terminar de compartir). Al dejar de leer, el registro anota "Ventanas de Zoom (…)".
+  Confirmado en una reunión real (Zoom 7.2.5 en español, 31/12/2026). Al empezar a compartir hay ~1 s de "sinPanel" antes de que aparezca la barra: por eso la
+  espera. `CptHost.exe` sigue abierto sin compartir: no sirve para detectarlo. Para simular a Zoom: copia de powershell.exe llamada Zoom.exe con esas ventanas.
+- 1.13.0 VIDEO (`servidor/video.js`; el resto en `motor.html` y `dispositivo.html`): `pantalla.video` {persona, pantalla} (orden `{tipo:'video',que,valor}`,
+  solo el panel; se guarda en `config.video`, igual para todas las cuentas) y `hayVideo` (lo que Zoom manda ahora). El motor captura lo que Zoom dibuja en su
+  página (persona = pista del `<video>`; compartida = `captureStream()` del `<canvas>`, agrandando su recuadro; con algo quieto no salen imágenes: `sacarDe()` repite la última cada medio segundo, en un Worker) y lo manda directo a cada orador por WebRTC;
+  por el WS pasan solo los SDP (`verVideo` → motor → `video`), con los nombres `.local` cambiados por la IP verdadera. Nunca audio. El motor inicia el SDK sin
+  videos ('minimized') si no se usan; si se prenden con la reunión en curso, se recarga y reentra (`defaultViewType` se elige solo al iniciar).
+  "Quien comenta" (`quienComenta()`): el `active-speaker` con cámara y micrófono, nunca el anfitrión. Dispositivo: `#videoFondo` con `#marcoPantalla`,
+  `#marcoPersona` y `#tira` (manos levantadas); mide `ubicarVentanas()`; sin conexión las ventanas se van. En modo app: opciones apagadas (`#videoOrador.apagado`,
+  con `aria-disabled`: al tocarlas, la burbuja dice por qué) y un "?" siempre a la vista en cada una (`data-con-cuenta`).
+  En "Solo cronómetro" se ve solo la compartida: `subirReloj()` pone `.compartida` en `#vistaOrador` y desliza los números. En vertical, el reloj y el mensaje van bien
+  arriba, con el alto que ocupan (tope: `altoReloj`), y la ventana en el medio del lugar libre; con poco alto (`.enFila`), una franja de alto fijo (mínimo 18 %
+  por la escala) con el estado y la hora al costado. Si cambia lo que ocupan, `reacomodar()`. Ahí se difumina solo el reloj, y se sigue leyendo.
+  Medido en una reunión real (31/12/2026): ~20 imágenes/s a 1920 de ancho en una tablet por Wi-Fi; la demora es casi toda de Zoom. La persona llega chica mientras se comparte.
+- 1.13.0: el anfitrión no está en la lista: `anfitrion` (`isHost` del SDK) lo saca `soloParticipantes()`; en modo app, el lector por "(Anfitrión)"/"(Host)" (los coanfitriones quedan).
 - Variables: `PORT`, `PORT_SEGURO`, `NO_ABRIR=1`, `SIN_MOTOR=1`, `ZO_CONSOLA=1`, `SIN_BANDEJA=1`.
 
 ## Cómo probar (lecciones aprendidas)
@@ -183,5 +204,9 @@ control, ≤2000); CSP en páginas de red; nombres siempre con textContent.
 - Android congela pestañas en segundo plano (un teléfono = un navegador = un rol).
 
 ## Pendiente / ideas
+- Modo compatibilidad para navegadores viejos (pedido el 31/12/2026, sin apuro): la página actual queda para los modernos y, si se conecta uno viejo, se le da
+  una versión más simple. Primer caso: en una tablet de varios años no se puede cambiar el tamaño del cronómetro. Causa muy probable (Chrome anterior al 79):
+  `clamp()`/`min()` junto con `var()` no cae al renglón anterior como se pensó, porque el navegador recién descubre que no lo entiende al calcular, y queda el
+  tamaño heredado; se separa con `@supports (width: min(1px, 2px))`. Falta confirmarlo con un navegador de esa época y revisar el resto (el video, sobre todo).
 - Probar en reunión real: cierre limpio (sin "Panel orador" repetidos) y micrófonos.
 - Plan B si falla el motor oculto: que el puente maneje Zoom en su pestaña y reentre solo al recargar.

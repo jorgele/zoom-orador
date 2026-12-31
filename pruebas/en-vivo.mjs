@@ -111,29 +111,22 @@ const PASOS = [
     antes: async () => { estado = null; panel.terminate(); await abrir(); }, listo: () => conectado('orador') && conectado('asistente') },
 ];
 
-// Lo último que cambió (1.10.0, después de la primera prueba en vivo) y lo que en ella quedó sin ver. Reescribir en cada versión.
-const configVista = async () => (await (await fetch(`${LOCAL}/recorrido`)).json());
-const aprobadoDe = rol => estado.dispositivos.aprobados.find(a => a.rol === rol);
+// Lo último que cambió (1.13.0). Reescribir en cada versión.
+const conCuenta = () => estado.zoom.modo !== 'app' && estado.zoom.estado === 'conectado';
 const CAMBIOS = [
-  { hacer: 'Leé la tarjeta que salió sola en el panel y tocá "Entendido".', mirar: 'que sea UNA sola tarjeta, la de "solo cronómetro" (como a quien actualiza desde la 1.9)',
-    listo: async () => (await configVista()).novedad > 0 },
-  { hacer: 'Tocá "❓ Ayuda" y pasá el recorrido completo.', mirar: 'que cada tarjeta señale lo que explica, y el ícono en la última', confirmar: true },
-  { hacer: 'Con la reunión abierta en Zoom, "Participantes" a la vista y el celular adentro, tocá "Conectarse a la reunión abierta".', listo: () => zoom('conectado') && estado.participantes.length > 0 },
-  { hacer: 'Tocá "Conectar un dispositivo", abrí la dirección que muestra en el navegador de esta PC y aprobalo como ORADOR.', mirar: 'el código QR y la dirección en la misma ventana', listo: () => conectado('orador') },
-  { hacer: 'Con el mismo botón, escaneá el código con la tablet y aprobala como ASISTENTE.', listo: () => conectado('asistente') },
-  { hacer: 'Activá el micrófono del celular y, al rato, silencialo.', mirar: 'el micrófono al lado del nombre en el orador, abierto y después cerrado', listo: () => alguien(p => p.mic === 'abierto') },
-  { hacer: 'Mandá un mensaje, pasá a "Solo cronómetro" y tocá "Llamar la atención".', mirar: 'el mensaje en grande unos segundos, el reloj grande sin nada cortado y el destello rojo',
-    listo: () => !!estado.mensaje && estado.soloCrono && dijo('Llamada de atención') },
-  { hacer: 'Volvé a mostrar los participantes y cambiale el nombre a la tablet con "✏️ Cambiar nombre".', mirar: 'el nombre nuevo en el panel', listo: () => !estado.soloCrono && dijo('Renombrado') },
-  { hacer: 'Apagá el Wi-Fi de la tablet.', mirar: 'en "Recordados, sin conectar", la fecha hasta la que se la recuerda', listo: () => !conectado('asistente') },
-  { hacer: 'Cambiale otra vez el nombre, ahora que está desconectada.', listo: () => dijo('Renombrado') && !!aprobadoDe('asistente') },
-  { hacer: 'Prendé el Wi-Fi de la tablet y volvé a su navegador.', mirar: 'que entre sola y con el último nombre', listo: () => conectado('asistente') },
-  { hacer: 'Con credenciales: desconectate de la reunión abierta, cargá tu cuenta de Zoom en el panel y conectá la reunión con su número y código. (Se borran de esta copia al terminar.)',
-    mirar: 'que "Panel orador" entre a la reunión una sola vez', listo: () => estado.zoom.modo !== 'app' && estado.zoom.estado === 'conectado' && estado.participantes.length > 0 },
-  { hacer: 'Levantá la mano en el celular.', mirar: 'la mano y el micrófono en el orador, también con credenciales', listo: () => alguien(p => p.mano) },
-  { hacer: 'Sin desconectar, cerrá el programa: clic derecho en su ícono junto al reloj → Salir de Zoom Orador.', mirar: 'que se cierren el ícono y la ventana, y que "Panel orador" se vaya de la reunión de Zoom', cierra: true, listo: () => !funciona() },
-  { hacer: 'No toques nada: el programa se abrió de nuevo.', antes: async () => { estado = null; panel.terminate(); await abrir(); },
-    mirar: 'que NO salga ninguna tarjeta del recorrido, y que el orador y la tablet hayan entrado solos', confirmar: true },
+  { hacer: 'Entrá a la reunión con Zoom en esta PC como anfitrión, y desde el celular con la cámara prendida. En el panel de prueba cargá tu cuenta de Zoom y conectá la reunión. (Se borra de esta copia al terminar.)',
+    listo: () => conCuenta() && estado.participantes.length > 0 },
+  { hacer: 'Mirá la lista y confirmá si falta alguien o sobra alguien.', mirar: 'que no estén ni el anfitrión ni "Panel orador"', confirmar: true },
+  { hacer: 'Tocá "Conectar un dispositivo", escaneá el código con la tablet y aprobala como ORADOR.', listo: () => conectado('orador') },
+  { hacer: 'En "Ajustes de la pantalla del orador", prendé "Video de quien habla" y "Pantalla compartida".', mirar: 'que la lista vuelva sola a los pocos segundos', listo: () => estado.video.persona && estado.video.pantalla && dijo('Pide el video') && conCuenta() && estado.participantes.length > 0 },
+  { hacer: 'Desde el celular, abrí el micrófono y hablá.', mirar: 'la ventana flotante con tu imagen, sin sonido', listo: () => estado.hayVideo.persona },
+  { hacer: 'Silenciá el celular.', mirar: 'que la ventana se vaya', listo: () => !estado.hayVideo.persona },
+  { hacer: 'Compartí una canción con "Optimizar para videoclip".', mirar: 'que se vea fluida y se pueda seguir la letra', listo: () => estado.hayVideo.pantalla },
+  { hacer: 'Con la canción en marcha, levantá la mano desde el celular.', mirar: 'el nombre arriba, sin tapar la imagen, con la tablet vertical y acostada', listo: () => alguien(p => p.mano) },
+  { hacer: 'Con la canción en marcha, pasá a "Solo cronómetro".', mirar: 'que el reloj suba y la canción quede debajo, sin la mano levantada', listo: () => estado.soloCrono && estado.hayVideo.pantalla },
+  { hacer: 'Volvé a mostrar los participantes, bajá la mano y dejá de compartir.', mirar: 'que vuelva la lista entera', listo: () => !estado.soloCrono && !alguien(p => p.mano) && !estado.hayVideo.pantalla },
+  { hacer: 'Desconectate y tocá "Conectarse a la reunión abierta", con "Participantes" a la vista.', mirar: 'que las dos opciones de video queden apagadas y digan por qué al tocarlas, y que el anfitrión tampoco esté en la lista', listo: () => zoom('conectado') },
+  { hacer: 'Cerrá el programa: clic derecho en su ícono junto al reloj → Salir de Zoom Orador.', cierra: true, listo: () => !funciona() },
 ];
 const GUIA = corta ? CAMBIOS : PASOS;
 
@@ -170,10 +163,10 @@ let fallo = '';
 try {
   decir('Armando el programa…');
   execFileSync(process.execPath, ['build.mjs'], { cwd: RAIZ, env: { ...process.env, DESTINO: CARPETA }, stdio: ['ignore', 'ignore', 'inherit'] });
-  // Como quien actualiza desde la versión anterior: el recorrido ya lo vio
+  // Como quien actualiza desde la versión anterior: el recorrido y las novedades ya los vio
   if (corta) {
     fs.mkdirSync(path.join(CARPETA, 'privado'), { recursive: true });
-    fs.writeFileSync(path.join(CARPETA, 'privado', 'config.json'), JSON.stringify({ cuentas: [], ultima: '', recorridoVisto: true }));
+    fs.writeFileSync(path.join(CARPETA, 'privado', 'config.json'), JSON.stringify({ cuentas: [], ultima: '', recorridoVisto: true, novedadVista: 99 }));
   }
   await abrir();
   await guiar();

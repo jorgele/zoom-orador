@@ -8,10 +8,10 @@
 //   "Familia Ejemplo,(Invitado), Audio de la computadora silenciado,Vídeo desactivado,Mano levantada, Press tab for more options"
 
 import { conversarConScript } from './windows.js';
-import { leerObjeto } from './util.js';
+import { leerObjeto, sinControl } from './util.js';
 
 const CSHARP = String.raw`
-using System; using System.Text; using System.Diagnostics; using System.Threading;
+using System; using System.Text; using System.Text.RegularExpressions; using System.Diagnostics; using System.Threading;
 using System.Collections.Generic; using System.Windows.Automation;
 public static class LectorZoom {
   static readonly TreeWalker W = TreeWalker.RawViewWalker;
@@ -24,10 +24,16 @@ public static class LectorZoom {
     }
     return b.Append('"').ToString();
   }
+  // Mientras se comparte la pantalla, Zoom esconde la ventana de la reunión (y con ella la lista) y deja su barra
+  // flotante, que tiene el botón para dejar de compartir. Se la reconoce por la clase de la ventana o por ese botón.
+  static bool compartiendo;
+  static readonly Regex DejarDeCompartir = new Regex(
+    @"^(stop shar(e|ing)|detener (el )?uso compartido|detener (la )?compartici[oó]n|dejar de compartir)\s*([,(]|$)", RegexOptions.IgnoreCase);
   // La lista se llama "Lista de participantes…" / "Participants list…"
   static AutomationElement BuscarLista(AutomationElement e, int nivel) {
     if (nivel > 30) return null;
     var c = e.Current;
+    if (DejarDeCompartir.IsMatch(c.Name ?? "")) compartiendo = true;
     if (c.ControlType == ControlType.List && (c.Name ?? "").IndexOf("participant", StringComparison.OrdinalIgnoreCase) >= 0) return e;
     for (var h = W.GetFirstChild(e); h != null; h = W.GetNextSibling(h)) { var r = BuscarLista(h, nivel + 1); if (r != null) return r; }
     return null;
@@ -53,16 +59,20 @@ public static class LectorZoom {
     foreach (var p in Process.GetProcessesByName("Zoom")) pids.Add(p.Id);
     if (pids.Count == 0) return "{\"estado\":\"sinZoom\"}";
     bool reunion = false, flotante = false; AutomationElement lista = null;
+    compartiendo = false; var ventanas = new List<string>();
     foreach (AutomationElement w in AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition)) {
       int pid; string clase;
       try { pid = w.Current.ProcessId; clase = w.Current.ClassName; } catch { continue; }
       if (!pids.Contains(pid)) continue;
+      ventanas.Add(clase);
+      if (clase == "ZPFloatToolbarClass") compartiendo = true;
       if (clase == "ConfMultiTabContentWndClass") reunion = true;
       if (clase == "ZPFloatVideoWndClass") flotante = true;
       if (clase == "ZPPTMainFrmWndClassEx") continue; // ventana principal de Zoom (chat, contactos…)
       if (lista == null) lista = BuscarLista(w, 0);
     }
-    if (lista == null) return "{\"estado\":\"" + (reunion ? "sinPanel" : flotante ? "flotante" : "sinReunion") + "\"}";
+    if (lista == null) return "{\"estado\":\"" + (compartiendo ? "compartiendo" : reunion ? "sinPanel" : flotante ? "flotante" : "sinReunion")
+      + "\",\"ventanas\":" + J(string.Join(", ", ventanas)) + "}";
     var filas = new List<AutomationElement>(); Filas(lista, 0, filas);
     var b = new StringBuilder("{\"estado\":\"ok\",\"filas\":[");
     for (int i = 0; i < filas.Count; i++) {
@@ -105,6 +115,7 @@ const RE_ABIERTO = /no silenciad|unmuted|not muted/i;
 const RE_CERRADO = /silenciad|muted/i;
 const RE_ESPERA = /sala de espera|waiting room/i;
 const RE_YO = /\((?:[^)]*[,\s])?(yo|me)(?:[,\s][^)]*)?\)/i; // "(Anfitrión, yo)" / "(Host, me)"
+const RE_ANFITRION = /\((?:[^)]*[,\s])?(anfitri[oó]n|host)(?:[,\s][^)]*)?\)/i; // no "(Coanfitrión)" ni "(Co-host)"
 
 export function interpretarFila({ n, c }) {
   const completo = String(c || '');
@@ -120,28 +131,29 @@ export function interpretarFila({ n, c }) {
   // Títulos de sección de la lista ("Sala de espera (1)", "Unido (13)"): no son personas
   const seccion = /^[^()]+\(\d+\)$/.test(nombre) && !/audio|v[ií]deo|mano|hand|\(/i.test(resto)
     ? (RE_ESPERA.test(nombre) ? 'espera' : 'reunion') : null;
-  return { seccion, nombre, mano: RE_MANO.test(resto), mic, yo: RE_YO.test(resto.split(',').slice(0, 3).join(',')) };
+  const roles = resto.split(',').slice(0, 3).join(',');
+  return { seccion, nombre, mano: RE_MANO.test(resto), mic, yo: RE_YO.test(roles), anfitrion: RE_ANFITRION.test(roles) };
 }
 
 // Id numérico estable a partir del nombre (las pantallas lo usan para identificar filas)
 const idDe = t => { let h = 0; for (const ch of t) h = (h * 31 + ch.codePointAt(0)) >>> 0; return h; };
 
-// Personas de la reunión, a partir de las filas de la lista (sin esta PC ni la sala de espera)
-function personasDe(filas) {
+// Personas de la reunión, a partir de las filas de la lista (sin esta PC, el anfitrión ni la sala de espera)
+export function personasDe(filas) {
   const personas = [];
   let enEspera = false; // las filas debajo de "Sala de espera (n)" todavía no entraron a la reunión
   for (const fila of filas) {
     const p = interpretarFila(fila);
     if (p.seccion) enEspera = p.seccion === 'espera';
-    else if (!enEspera && p.nombre && !p.yo) personas.push(p); // "yo" = esta PC
+    else if (!enEspera && p.nombre && !p.yo && !p.anfitrion) personas.push(p); // "yo" = esta PC
   }
   return personas;
 }
 
 // Arranca el lector. alLeer({ estado, detalle, participantes }) se llama solo cuando algo cambia.
-// estado: 'ok' | 'sinZoom' | 'sinReunion' | 'flotante' | 'sinPanel' | 'error'
+// estado: 'ok' | 'sinZoom' | 'sinReunion' | 'flotante' | 'sinPanel' | 'compartiendo' | 'error'
 export function iniciarLector({ alLeer, registro }) {
-  let proceso = null, detenido = false, reintentos = 0, anterior = '';
+  let proceso = null, detenido = false, reintentos = 0, anterior = '', estadoAnterior = '';
   const manoDesde = new Map(); // nombre (y número, si se repite) → momento en que levantó la mano (para el orden de llegada)
 
   // Puede haber varios con el mismo nombre (dos "iPhone"). Zoom no da otra cosa para distinguirlos:
@@ -165,6 +177,9 @@ export function iniciarLector({ alLeer, registro }) {
     const texto = JSON.stringify(lectura);
     if (texto === anterior) return;
     anterior = texto;
+    // Qué ventanas tenía Zoom cuando no se pudo leer (solo el tipo, sin títulos): si Zoom las cambia, acá se ve
+    if (d.ventanas && d.estado !== estadoAnterior) registro(`Ventanas de Zoom (${d.estado}): ${sinControl(d.ventanas).slice(0, 400)}`);
+    estadoAnterior = d.estado;
     alLeer(lectura);
   }
   function arrancar() {

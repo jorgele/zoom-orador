@@ -9,6 +9,31 @@ Los números de versión tienen tres partes, por ejemplo **1.7.0**:
 
 Las descargas de cada versión están en [Releases](https://github.com/jorgele/zoom-orador/releases).
 
+## 1.13.0 — 31/12/2026
+- **Video de la reunión en la pantalla del orador**: puede ver a **quien está comentando** y la **pantalla que se comparte**
+  (por ejemplo, la letra de una canción). Aparecen en una ventana grande que flota sobre la lista, con una animación, y se van
+  solas. Si coinciden, la persona queda en chico, en una esquina.
+  - Son dos opciones separadas, en "Ajustes de la pantalla del orador". Vienen apagadas y quedan como las dejes.
+  - Va **sin sonido**. Si alguien levanta la mano, su nombre aparece arriba de la ventana.
+  - En **Solo cronómetro** se ve la pantalla compartida, si está prendida: el reloj sube y queda de fondo, y la pantalla
+    va debajo, en grande. Ahí no aparecen ni quien comenta ni las manos levantadas.
+  - Hace falta conectarse con la cuenta de Zoom. Con "Reunión abierta" las dos opciones se ven apagadas y, al
+    tocarlas, dicen por qué. El **?** de cada una explica cómo conseguir las credenciales.
+  - Al prenderlas con la reunión en curso, Zoom Orador vuelve a entrar a la reunión: la lista tarda unos segundos en volver.
+- **El anfitrión de la reunión ya no aparece** en la lista de participantes ni se cuenta.
+- Seguridad: alguien conectado al mismo Wi-Fi, sin estar aprobado, podía hacer que el programa se cerrara. Ya no.
+
+## 1.12.0 — 30/12/2026
+- **Posición del cronómetro**: en "Ajustes de la pantalla del orador" (panel y asistente) se elige si va **arriba** o
+  **abajo** de los participantes, con la pantalla apaisada o vertical. El mensaje va al lado del reloj. "Automática" lo deja
+  como hasta ahora: al costado si la pantalla es ancha y abajo si es vertical. Cada congregación recuerda la suya.
+- **Batería de los dispositivos**: el panel muestra cuánta le queda a cada tablet o teléfono conectado y si se está cargando.
+  Después de un rato, también cuánto baja por hora y para cuánto alcanza. Se pone en rojo con 20 % o menos, o si al ritmo que
+  va le queda menos de una hora. Los iPhone, los iPad y Firefox no la informan: ahí dice "sin dato".
+- **Al compartir la pantalla el panel ya no salta al frente.** Conectado a la reunión abierta, Zoom esconde la lista de
+  participantes mientras se comparte: ahora el programa se da cuenta, no avisa y espera a que vuelva. Si la reunión se achica
+  o se cierra "Participantes", avisa como siempre.
+
 ## 1.11.0 — 30/12/2026
 - **Participantes y pico**: arriba, en el panel y en el asistente, un cuadrito dice cuántos participantes hay, el máximo que
   hubo a la vez y a qué hora fue. Empieza de cero en cada sesión.

@@ -63,6 +63,15 @@ test('reunión abierta: lista, avisos y bandeja', { skip }, async () => {
     await hasta(() => p.alertas() === 2, 'el aviso de siempre');
     assert.equal(panel.estado.zoom.detalle, 'En la reunión de Zoom, abrí "Participantes"');
 
+    // Al compartir la pantalla la lista también se va, pero el panel no tiene que saltar al frente
+    p.zoom({ estado: 'ok', filas: [fila('Ana')] });
+    await zoomDice('conectado');
+    p.zoom({ estado: 'compartiendo', ventanas: 'ZPFloatToolbarClass' });
+    await zoomDice('esperando');
+    assert.equal(panel.estado.zoom.compartiendo, true);
+    await pausa(3500);
+    assert.equal(p.alertas(), 2, 'compartiendo no avisa');
+
     panel.mandar({ tipo: 'zoom', accion: 'salir' });
     await zoomDice('desconectado');
     panel.mandar({ tipo: 'soloCrono', valor: true });

@@ -61,6 +61,10 @@ test('mensajes, tamaños y llamada de atención', conPrograma({}, async p => {
   assert.equal((await ordenar(panel, { tipo: 'escala', accion: 'normal' })).escala, 1);
   assert.equal((await ordenar(panel, { tipo: 'horaActual', valor: true })).horaActual, true);
 
+  assert.equal(panel.estado.posCrono, 'auto');
+  panel.mandar({ tipo: 'posCrono', valor: 'izquierda' }); // lo que no existe se ignora
+  for (const donde of ['arriba', 'abajo', 'auto']) assert.equal((await ordenar(panel, { tipo: 'posCrono', valor: donde })).posCrono, donde);
+
   panel.mandar({ tipo: 'alerta' }); panel.mandar({ tipo: 'alerta' });
   await hasta(() => orador.recibio('alerta').length && panel.recibio('alerta').length, 'la llamada de atención');
   await pausa(200);
@@ -73,14 +77,17 @@ test('permisos de cada rol', conPrograma({}, async p => {
   assert.equal('dispositivos' in orador.estado, false, 'los dispositivos no ven a los demás dispositivos');
 
   for (const tipo of ['crono', 'mensaje', 'soloCrono', 'horaActual', 'zoom', 'dispositivo']) orador.mandar({ tipo, accion: 'iniciar', texto: 'no', valor: true });
+  orador.mandar({ tipo: 'posCrono', valor: 'arriba' });
   for (const orden of [{ tipo: 'zoom', accion: 'conectar', modo: 'app' }, { tipo: 'dispositivo', accion: 'quitar' }, { tipo: 'lista', conectado: true, participantes: gente(3) }]) asistente.mandar(orden);
   for (const basura of ['no es json', '[]', '"texto"', 'null', '{"tipo":["crono"]}', '{"tipo":"constructor"}']) asistente.mandar(basura);
   await ordenar(orador, { tipo: 'escala', accion: 'mas' }); // lo único que puede el orador
   const e = orador.estado;
-  assert.deepEqual([e.crono.corriendo, e.mensaje, e.soloCrono, e.horaActual, e.participantes.length, e.escala], [false, null, false, false, 0, 1.1]);
+  assert.deepEqual([e.crono.corriendo, e.mensaje, e.soloCrono, e.horaActual, e.posCrono, e.participantes.length, e.escala], [false, null, false, false, 'auto', 0, 1.1]);
 
+  await hasta(() => asistente.estado.escala === 1.1, 'que le llegue también al asistente'); // va por otra conexión: puede llegar un instante después
   assert.equal((await ordenar(asistente, { tipo: 'mensaje', texto: 'Hola' })).mensaje.texto, 'Hola');
   assert.equal((await ordenar(asistente, { tipo: 'soloCrono', valor: true })).soloCrono, true);
+  assert.equal((await ordenar(asistente, { tipo: 'posCrono', valor: 'arriba' })).posCrono, 'arriba');
   assert.equal((await ordenar(asistente, { tipo: 'crono', accion: 'iniciar' })).crono.corriendo, true);
 
   const panel = await p.panel();
@@ -130,7 +137,7 @@ test('reunión con cuenta de Zoom: conectar, lista y desconectar', conPrograma({
   await hasta(() => panel.estado.zoom.estado === 'desconectado' && !orador.estado.conectado, 'la desconexión');
 }));
 
-test('la conexión propia no está en la lista ni en la cuenta, y se recuerda el pico', conPrograma({ privado: CON_CUENTA }, async p => {
+test('ni el anfitrión ni la conexión propia están en la lista ni en la cuenta, y se recuerda el pico', conPrograma({ privado: CON_CUENTA }, async p => {
   const panel = await p.panel(), motor = await p.motor();
   const conectar = async nombre => {
     await ordenar(panel, { tipo: 'zoom', accion: 'conectar', cuenta: 'a1', reunion: '123', nombre });
@@ -150,6 +157,7 @@ test('la conexión propia no está en la lista ni en la cuenta, y se recuerda el
   await llega([ana, { ...propia, propio: true }, otra], [10, 11], 2, 'marcada por el motor: queda la persona del mismo nombre');
   await llega([ana, propia, otra, { id: 12, nombre: 'Caro' }], [10, 11, 12], 3, 'sin marcar: se saca por el nombre, solo la última');
   await llega([{ ...propia, propio: true }, otra, { id: 5, nombre: 'Panel orador' }], [11], 3, 'un panel viejo tampoco se ve, y el pico queda');
+  await llega([{ id: 6, nombre: 'Salón', anfitrion: true }, otra], [11], 3, 'el anfitrión, tampoco');
   const { momento } = panel.estado.pico;
   assert.ok(Math.abs(Date.now() - momento) < 10000, 'la hora del pico');
   await llega([otra], [11], 3, 'baja la cantidad');
@@ -164,14 +172,15 @@ test('ajustes: cada cuenta recuerda los suyos y sobreviven a un reinicio', conPr
   let panel = await p.panel();
   await ordenar(panel, { tipo: 'escala', accion: 'mas' });
   await ordenar(panel, { tipo: 'horaActual', valor: true });
+  await ordenar(panel, { tipo: 'posCrono', valor: 'arriba' });
   await ordenar(panel, { tipo: 'crono', accion: 'configurar', modo: 'reg', minutos: 7 });
   await hasta(() => p.leer('config.json').cuentas[0].ajustes?.minutos === 7, 'que se guarden');
-  assert.deepEqual(p.leer('config.json').cuentas[0].ajustes, { escala: 1.1, escalaCrono: 1, horaActual: true, modo: 'reg', hora: '', objetivo: 0, minutos: 7 });
+  assert.deepEqual(p.leer('config.json').cuentas[0].ajustes, { escala: 1.1, escalaCrono: 1, horaActual: true, posCrono: 'arriba', modo: 'reg', hora: '', objetivo: 0, minutos: 7 });
   await ordenar(panel, { tipo: 'soloCrono', valor: true });
   await p.parar(); await p.arrancar();
   panel = await p.panel();
   const e = panel.estado;
-  assert.deepEqual([e.escala, e.horaActual, e.crono.modo, e.crono.duracion, e.soloCrono], [1.1, true, 'reg', 7 * 60000, false], '"solo cronómetro" es del momento');
+  assert.deepEqual([e.escala, e.horaActual, e.posCrono, e.crono.modo, e.crono.duracion, e.soloCrono], [1.1, true, 'arriba', 'reg', 7 * 60000, false], '"solo cronómetro" es del momento');
 }));
 
 test('solo cronómetro sin ninguna cuenta: los ajustes también se guardan', conPrograma({}, async p => {

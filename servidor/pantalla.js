@@ -9,10 +9,15 @@ export const pantalla = {
   escala: 1,          // tamaño de letra de la lista (0.5 a 3)
   escalaCrono: 1,     // tamaño del cronómetro (0.5 a 3)
   horaActual: false,  // mostrar la hora actual debajo del cronómetro
+  // Dónde va el cronómetro: 'arriba' o 'abajo' de los participantes, o 'auto' (al costado en una pantalla
+  // ancha, abajo en una vertical)
+  posCrono: 'auto',
   // Solo cronómetro: se ven el cronómetro y los mensajes, sin los participantes. No toca la conexión con
   // Zoom (la lista vuelve en el acto) y sirve igual sin ninguna reunión. Es del momento, como el mensaje:
   // no se guarda en los ajustes; al abrir el programa se ven los participantes.
   soloCrono: false,
+  // Video en vivo de la reunión (ver video.js): quien habla y la pantalla compartida. Se guarda, igual para todas las cuentas
+  video: { persona: false, pantalla: false },
 };
 
 export function escribirMensaje(texto) {
@@ -29,6 +34,21 @@ export function cambiarEscala({ que, accion }) {
 export function mostrarHoraActual(si) {
   pantalla.horaActual = si;
   guardarAjustes();
+}
+const POSICIONES = ['auto', 'arriba', 'abajo'];
+const posicion = v => (POSICIONES.includes(v) ? v : 'auto');
+export function ubicarCrono(donde) {
+  if (!POSICIONES.includes(donde)) return false;
+  pantalla.posCrono = donde;
+  guardarAjustes();
+  return true;
+}
+export function elegirVideo(que, si) {
+  if (!Object.hasOwn(pantalla.video, que)) return false;
+  pantalla.video = { ...pantalla.video, [que]: si };
+  registro(`Video para el orador: ${Object.keys(pantalla.video).filter(q => pantalla.video[q]).join(' y ') || 'ninguno'}`);
+  guardarConfig({ ...leerConfig(), video: pantalla.video });
+  return true;
 }
 export function verSoloCrono(si) {
   pantalla.soloCrono = si;
@@ -103,7 +123,7 @@ export const cronoPublico = () => ({
 });
 
 // ---- Ajustes guardados, uno por perfil ----
-// Tamaños, hora actual y cronómetro (modo, minutos, hora de fin, tiempo asignado) se guardan en
+// Tamaños, hora actual, posición del cronómetro y su modo (con minutos, hora de fin, tiempo asignado) se guardan en
 // config.json para cada "perfil": cada cuenta de Zoom (cuenta.ajustes) y la reunión abierta en la app
 // de Zoom, que cuenta como una más (config.ajustesApp). Quien usa solo el cronómetro, sin haber conectado
 // nunca Zoom, tiene los suyos (config.ajustesCrono). Sobreviven a reinicios y actualizaciones.
@@ -121,7 +141,7 @@ function guardarYa() {
   const config = leerConfig(), [lugar, clave] = lugarDe(config, perfil);
   if (!lugar) return;
   lugar[clave] = {
-    escala: pantalla.escala, escalaCrono: pantalla.escalaCrono, horaActual: pantalla.horaActual,
+    escala: pantalla.escala, escalaCrono: pantalla.escalaCrono, horaActual: pantalla.horaActual, posCrono: pantalla.posCrono,
     modo: crono.modo, hora: crono.hora, objetivo: Math.round(crono.objetivo / 1000),
     // en modo "hora de fin" la duración se calcula sola: se guardan los minutos de la regresiva
     minutos: crono.modo === 'reg' ? Math.round(crono.duracion / 60000) : (lugar[clave]?.minutos || 10),
@@ -133,7 +153,7 @@ export function guardarPendientes() { if (espera) guardarYa(); }
 
 function aplicarAjustes(a) {
   const tamaño = v => (Number(v) >= 0.5 && Number(v) <= 3 ? Math.round(Number(v) * 10) / 10 : 1);
-  Object.assign(pantalla, { escala: tamaño(a.escala), escalaCrono: tamaño(a.escalaCrono), horaActual: a.horaActual === true });
+  Object.assign(pantalla, { escala: tamaño(a.escala), escalaCrono: tamaño(a.escalaCrono), horaActual: a.horaActual === true, posCrono: posicion(a.posCrono) });
   // El cronómetro solo se cambia si está detenido y en cero (no se pisa uno en uso)
   if (crono.corriendo || crono.acumulado !== 0) return;
   ponerModo(a.modo, a.minutos);
@@ -152,7 +172,8 @@ export function cambiarPerfil(nuevo) {
 }
 // Al arrancar se aplican los del último perfil usado
 export function retomarPerfil() {
-  const config = leerConfig();
+  const config = leerConfig(), { persona, pantalla: compartida } = config.video || {};
+  pantalla.video = { persona: persona === true, pantalla: compartida === true };
   const ultimo = [config.ultimoPerfil, config.ultima].find(p => p && lugarDe(config, p)[0]);
   if (ultimo) cambiarPerfil(ultimo);
 }

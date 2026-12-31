@@ -9,9 +9,10 @@ import { actualizacion } from './actualizar.js';
 import { avisarEnBandeja, conBandeja } from './escritorio.js';
 import { versionNueva } from './paginas.js';
 import { cambioIP } from './red.js';
+import { videoPublico } from './video.js';
 
 const contar = rol => [...clientes].filter(w => w.rol === rol).length;
-const estado = () => ({ tipo: 'estado', ...lista, pico, oradores: contar('orador'), asistentes: contar('asistente'), crono: cronoPublico(), ...pantalla });
+const estado = () => ({ tipo: 'estado', ...lista, pico, oradores: contar('orador'), asistentes: contar('asistente'), crono: cronoPublico(), ...pantalla, ...videoPublico() });
 
 export function empezarReparto() {
   // El estado va solo a los dispositivos aprobados; el puente además recibe los dispositivos, Zoom y las versiones

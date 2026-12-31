@@ -56,7 +56,7 @@ function lanzar() {
   try { limpiarPerfil(); } catch { /* en uso: se abre con lo que haya */ }
   proceso = spawn(navegador, [
     '--headless=new', `--user-data-dir=${PERFIL}`, '--no-first-run', '--no-default-browser-check',
-    '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--window-size=1280,800',
+    '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--window-size=2000,1300',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
     // Caché web con tope de 100 MB (ahí queda el SDK de Zoom, para arrancar rápido)
     '--disk-cache-size=104857600',

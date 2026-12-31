@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { PORT, PORT_SEGURO, registro } from './programa.js';
 import { avisarPuente } from './cambios.js';
 import { abierta, enviar, puentes, wss } from './conexiones.js';
-import { desdeRedLocal, esLocal, esOradorLegitimo, esPuenteLegitimo, ipDe, vieneDelPuente } from './red.js';
+import { desdeRedLocal, esLocal, esOradorLegitimo, esPuenteLegitimo, ipDe, ipPropiaDe, vieneDelPuente } from './red.js';
 import { leerObjeto } from './util.js';
 import { quien } from './dispositivos.js';
 import { conectarDispositivo } from './entrada.js';
@@ -45,6 +45,7 @@ export const aceptarWS = seguro => (req, socket, head) => {
   const aceptar = alConectar => wss.handleUpgrade(req, socket, head, ws => {
     ws.vivo = true;
     ws.ipRemota = ip;
+    ws.ipPropia = ipPropiaDe(req);
     // Un mensaje inválido o demasiado grande cierra esa conexión (sin esto, cerraría el programa)
     ws.on('error', e => registro(`Error de conexión con ${quien(ws)}: ${e.message}`));
     ws.on('pong', () => { ws.vivo = true; });

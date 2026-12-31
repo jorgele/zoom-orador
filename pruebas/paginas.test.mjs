@@ -1,6 +1,7 @@
 // Las páginas en un navegador de verdad: panel, orador, asistente y motor.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { RAIZ, abrirPrograma, abrirNavegador, hasta, pausa, gente, CON_CUENTA, CUENTA, IP_PRIVADA } from './ayuda.mjs';
@@ -9,13 +10,14 @@ const navegador = await abrirNavegador();
 const skip = navegador ? false : 'falta Playwright (o un navegador)';
 after(() => navegador?.close());
 
-// Abre el programa y da .pagina(ruta, ancho, alto). Al final, ninguna página tuvo errores de JavaScript.
+// Abre el programa y da .pagina(ruta, ancho, alto, antes). antes: función que corre en la página antes que la página. Al final, ninguna página tuvo errores de JavaScript.
 const conPaginas = (opciones, prueba) => async () => {
   const p = await abrirPrograma(opciones), errores = [];
-  p.pagina = async (ruta, width = 1100, height = 900) => {
+  p.pagina = async (ruta, width = 1100, height = 900, antes = null) => {
     const contexto = await navegador.newContext({ viewport: { width, height } }), pagina = await contexto.newPage();
     pagina.on('pageerror', e => errores.push(`${ruta}: ${e.message}`));
     if (!opciones.recorrido) await pagina.addInitScript(() => { localStorage.setItem('zo_recorrido', '1'); localStorage.setItem('zo_novedad', '99'); });
+    if (antes) await pagina.addInitScript(antes);
     await pagina.goto(p.local + ruta);
     pagina.ve = s => pagina.locator(s).isVisible();
     pagina.texto = s => pagina.locator(s).textContent();
@@ -125,7 +127,7 @@ test('primera vez: agregar una cuenta, y el recorrido de bienvenida', { skip }, 
 }));
 
 test('al actualizar no se repite el recorrido: solo la novedad, una vez y fuera de una reunión', { skip }, conPaginas({ recorrido: true,
-  privado: { 'config.json': { ...CON_CUENTA['config.json'], novedadVista: undefined } } }, async p => {
+  privado: { 'config.json': { ...CON_CUENTA['config.json'], novedadVista: 1 } } }, async p => {
   const motor = await motorQueContesta(p);
   motor.mandar({ tipo: 'zoomEstado', estado: 'conectado' });
   const enReunion = await p.pagina('/puente');
@@ -137,10 +139,10 @@ test('al actualizar no se repite el recorrido: solo la novedad, una vez y fuera 
 
   const panel = await p.pagina('/puente');
   await panel.hastaVer('#recorrido');
-  assert.deepEqual([await panel.texto('#recorrido h3'), await panel.texto('#recorrido .siguiente')], ['Novedad: solo cronómetro', 'Entendido']);
+  assert.deepEqual([await panel.texto('#recorrido h3'), await panel.texto('#recorrido .siguiente')], ['Novedad: el video de la reunión', 'Entendido']);
   await panel.click('#recorrido .siguiente');
   assert.equal(await panel.locator('#recorrido').count(), 0, 'es una sola tarjeta');
-  await hasta(() => p.leer('config.json').novedadVista === 1, 'que se recuerde');
+  await hasta(() => p.leer('config.json').novedadVista === 2, 'que se recuerde');
   const otraVez = await p.pagina('/puente');
   await otraVez.hastaVer('#formReunion');
   await pausa(2200);
@@ -295,6 +297,117 @@ test('la pantalla del orador entra completa en cualquier tamaño', { skip }, con
   await entra('todo al 200% y más de una hora');
 }));
 
+test('el cronómetro va arriba o abajo de los participantes, con cualquier pantalla', { skip }, conPaginas({ privado: CON_CUENTA }, async p => {
+  const motor = await motorQueContesta(p), panel = await p.pagina('/puente'), asistente = await p.pagina('/asistente', 360, 740);
+  const pantallas = await Promise.all([[1280, 800], [800, 1280], [740, 360]].map(([w, h]) => p.pagina('/', w, h)));
+  motor.mandar({ tipo: 'zoomEstado', estado: 'conectado' });
+  motor.mandar({ tipo: 'lista', conectado: true, participantes: gente(30, 2) });
+  // Dónde quedó cada cosa: la lista (l), la franja del cronómetro (c), sus números (r) y el mensaje (m)
+  const medir = () => {
+    const caja = s => { const r = document.querySelector(s).getBoundingClientRect(); return { t: Math.round(r.top), b: Math.round(r.bottom), i: Math.round(r.left), d: Math.round(r.right) }; };
+    return { l: caja('#participantes'), c: caja('#lateral'), r: caja('#reloj'), h: caja('#horaActual'), m: caja('#mensaje'), f: caja('#mensajeFlotante'), alto: innerHeight, ancho: innerWidth };
+  };
+  const revisar = async (donde, que) => {
+    await pausa(500);
+    for (const pantalla of pantallas) {
+      const x = await pantalla.evaluate(medir), nota = `${que}, ${donde} · ${JSON.stringify(x)}`;
+      if (donde === 'arriba') assert.ok(x.c.t === 0 && x.c.b <= x.l.t + 1 && x.l.b === x.alto, nota);
+      else assert.ok(x.l.t === 0 && x.l.b <= x.c.t + 1 && x.c.b === x.alto, nota);
+      assert.ok(x.c.i === 0 && x.c.d === x.ancho, 'de lado a lado · ' + nota);
+      assert.ok(x.l.b - x.l.t >= x.alto * .49, 'la lista tiene al menos la mitad · ' + nota);
+      assert.ok(x.r.t >= x.c.t && x.r.b <= x.c.b && x.r.i >= 0 && x.r.d <= x.ancho, 'los números entran · ' + nota);
+      if (x.h.b) assert.ok(x.h.t >= x.r.b && x.h.b <= x.c.b, 'la hora entra, debajo · ' + nota);
+      if (x.m.b) assert.ok(x.m.t >= x.c.t && x.m.b <= x.c.b && x.m.i >= x.r.d, 'el mensaje entra, al lado · ' + nota);
+    }
+  };
+  const ancha = pantallas[0], alLado = async () => { const x = await ancha.evaluate(medir); return x.c.i >= x.l.d - 1; };
+  await hasta(async () => await ancha.locator('#lista li').count() === 30, 'la lista');
+  assert.equal(await alLado(), true, 'sin elegir nada, como siempre: al costado en una pantalla ancha');
+  await panel.click('summary:has-text("Ajustes de la pantalla")');
+  await panel.click('[data-posicion=arriba]');
+  await revisar('arriba', 'desde el panel');
+  await asistente.click('summary:has-text("Ajustes de la pantalla")');
+  await hasta(async () => await asistente.getAttribute('[data-posicion=arriba]', 'aria-pressed') === 'true', 'que el asistente lo vea marcado');
+  await asistente.click('[data-posicion=abajo]');
+  await revisar('abajo', 'desde el asistente');
+  assert.equal(await panel.getAttribute('[data-posicion=abajo]', 'aria-pressed'), 'true');
+
+  // Lo más grande que se puede pedir, con hora y un mensaje largo: nada se corta ni se come la lista
+  const ws = await p.panel();
+  ws.mandar({ tipo: 'horaActual', valor: true });
+  for (let i = 0; i < 20; i++) ws.mandar({ tipo: 'escala', que: 'crono', accion: 'mas' });
+  ws.mandar({ tipo: 'crono', accion: 'configurar', modo: 'reg', minutos: 95 });
+  await revisar('abajo', 'reloj al 300%');
+  ws.mandar({ tipo: 'posCrono', valor: 'arriba' });
+  await revisar('arriba', 'reloj al 300%');
+  ws.mandar({ tipo: 'mensaje', texto: 'Mensaje larguísimo para probar que entre: '.padEnd(128, 'palabra ') });
+  await pausa(700);
+  for (const pantalla of pantallas) {
+    const x = await pantalla.evaluate(medir);
+    assert.ok(x.f.t >= x.c.b, 'el mensaje destacado no tapa el reloj de arriba · ' + JSON.stringify(x));
+    await pantalla.click('#mensajeFlotante');
+  }
+  await pausa(700);
+  await revisar('arriba', 'con un mensaje largo');
+
+  // "Solo cronómetro" no cambia, y al volver sigue donde estaba
+  ws.mandar({ tipo: 'soloCrono', valor: true });
+  await hasta(async () => (await ancha.evaluate(medir)).c.b === 800, 'el reloj en toda la pantalla');
+  ws.mandar({ tipo: 'soloCrono', valor: false }); ws.mandar({ tipo: 'borrarMensaje' });
+  await revisar('arriba', 'al volver de solo cronómetro');
+  await panel.click('[data-posicion=auto]');
+  await hasta(alLado, 'que vuelva al costado');
+}));
+
+// Batería de mentira: la página la lee como la verdadera; __bateria(nivel, cargando) la cambia. Anota lo que se manda al programa
+const conBateria = () => {
+  window.__enviado = [];
+  const mandar = WebSocket.prototype.send;
+  WebSocket.prototype.send = function (t) { window.__enviado.push(JSON.parse(t)); return mandar.call(this, t); };
+  const b = new EventTarget(); b.level = .8; b.charging = false;
+  navigator.getBattery = () => Promise.resolve(b);
+  window.__bateria = (nivel, cargando) => {
+    const antes = b.charging; b.level = nivel / 100; b.charging = cargando;
+    b.dispatchEvent(new Event(antes === cargando ? 'levelchange' : 'chargingchange'));
+  };
+};
+test('cada dispositivo informa su batería al entrar y cuando cambia', { skip }, conPaginas({}, async p => {
+  // Puede repetir la misma (por ejemplo, al volver a primer plano): se cuentan los cambios
+  const enviadas = pagina => pagina.evaluate(() => window.__enviado.filter(m => m.tipo === 'bateria').map(m => [m.nivel, m.cargando])
+    .filter((x, i, l) => !i || String(x) !== String(l[i - 1])));
+  for (const ruta of ['/', '/asistente']) {
+    const pagina = await p.pagina(ruta, 800, 1280, conBateria);
+    await hasta(async () => (await enviadas(pagina)).length === 1, `${ruta}: la batería al entrar`);
+    await pagina.evaluate(() => { window.__bateria(79, false); window.__bateria(79, true); });
+    assert.deepEqual(await enviadas(pagina), [[80, false], [79, false], [79, true]]);
+  }
+  // Safari y Firefox no la informan: la página anda igual
+  const sin = await p.pagina('/', 800, 1280, () => { delete Navigator.prototype.getBattery; });
+  await sin.hastaVer('#reloj');
+}));
+
+test('el panel muestra la batería de cada dispositivo, también con la sección plegada', { skip: skip || (!IP_PRIVADA && 'falta una IP privada') }, conPaginas({ privado: { ...CON_CUENTA,
+  'dispositivos.json': [['1', 'orador', 'Tablet'], ['2', 'asistente', 'Teléfono'], ['3', 'asistente', 'iPad']].map(([n, rol, nombre]) => ({
+    huella: crypto.createHash('sha256').update(n.repeat(64)).digest('hex'), rol, nombre, equipo: 'Prueba', ip: '192.168.77.10', desde: new Date().toISOString(), visto: new Date().toISOString() })) } }, async p => {
+  const panel = await p.pagina('/puente');
+  const entrar = async n => {
+    const ws = await p.conectar('/ws', { origen: p.seguro(IP_PRIVADA), base: `wss://${IP_PRIVADA}:${p.puertoSeguro}`, opciones: { rejectUnauthorized: false } });
+    ws.mandar({ tipo: 'hola', id: n.repeat(64), equipo: 'Prueba' });
+    await hasta(() => ws.estado, 'que entre');
+    return ws;
+  };
+  const tablet = await entrar('1'), telefono = await entrar('2'); await entrar('3');
+  tablet.mandar({ tipo: 'bateria', nivel: 64, cargando: false }); telefono.mandar({ tipo: 'bateria', nivel: 90, cargando: true });
+  await panel.hastaDecir('#resumenOrador', 'Oradores: 1 🔋 64% · Asistentes: 2 🔌 90%');
+  assert.equal(await panel.getAttribute('#orador', 'open'), null, 'con un orador conectado la sección está plegada');
+  assert.equal(await panel.ve('#bateriaOradores .bateria'), true, 'y la batería se ve igual');
+  await panel.click('#cuantosOradores');
+  assert.deepEqual(await panel.locator('#aprobados .bateria').allTextContents(), ['🔋 sin dato', '🔌 90% cargando', '🔋 64%']);
+  assert.equal(await panel.locator('.bateria.poca').count(), 0);
+  tablet.mandar({ tipo: 'bateria', nivel: 15, cargando: false });
+  await hasta(async () => await panel.locator('.bateria.poca').count() === 2, 'en rojo, arriba y en la lista');
+}));
+
 test('motor: una reunión que termina no deja nada duplicado al entrar a otra', { skip }, async () => {
   // El SDK de Zoom, simulado: anota quién escucha y deja disparar los avisos
   const sdk = `window.__escuchas = {}; window.__gente = [{ userId: 1, displayName: 'Panel orador' }, { userId: 2, displayName: 'Ana', bRaiseHand: true, audio: 'computer', muted: true }];
@@ -317,6 +430,6 @@ test('motor: una reunión que termina no deja nada duplicado al entrar a otra', 
     assert.equal(panel.estado.zoom.detalle, 'La reunión terminó o el panel fue expulsado.');
     await conectar();
     assert.deepEqual(await motor.evaluate(() => Object.fromEntries(Object.entries(window.__escuchas).map(([ev, f]) => [ev, f.length]))),
-      { 'user-added': 1, 'user-removed': 1, 'user-updated': 1, 'connection-change': 1 });
+      { 'user-added': 1, 'user-removed': 1, 'user-updated': 1, 'active-speaker': 1, 'connection-change': 1 });
   } finally { for (const c of navegador.contexts()) await c.close(); await p.cerrar(); }
 });

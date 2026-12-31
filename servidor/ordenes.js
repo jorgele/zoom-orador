@@ -3,9 +3,10 @@
 import { registro } from './programa.js';
 import { repartir } from './cambios.js';
 import { clientes, puentes, enviarATodos } from './conexiones.js';
-import { pantalla, ordenarCrono, escribirMensaje, cambiarEscala, mostrarHoraActual, verSoloCrono } from './pantalla.js';
+import { pantalla, ordenarCrono, escribirMensaje, cambiarEscala, mostrarHoraActual, ubicarCrono, verSoloCrono } from './pantalla.js';
 import { ordenarDispositivo } from './dispositivos.js';
 import { ordenarZoom, cambioLaVista } from './zoom.js';
+import { ordenarVideo, cortarAjenos } from './video.js';
 
 let ultimaAlerta = 0;
 const ORDENES = new Map(Object.entries({
@@ -14,6 +15,8 @@ const ORDENES = new Map(Object.entries({
   borrarMensaje: () => escribirMensaje(''),
   escala: cambiarEscala,
   horaActual: m => mostrarHoraActual(m.valor === true),
+  posCrono: m => ubicarCrono(m.valor),
+  video: ordenarVideo,
   soloCrono(m) {
     const si = m.valor === true;
     if (si === pantalla.soloCrono) return false;
@@ -39,7 +42,7 @@ const ORDENES = new Map(Object.entries({
     }
     return false;
   },
-  dispositivo: ordenarDispositivo,
+  dispositivo(m) { ordenarDispositivo(m); cortarAjenos(); }, // pudo cambiar de rol
   zoom: ordenarZoom,
 }));
 
